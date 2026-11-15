@@ -37,6 +37,20 @@ test('doanh thu: goi tinh du, truyen tach phan nguoi ban / hoa hong, hoan tien t
   assert.deepEqual(withAi.map((d) => d.aiCost), [0, 26000]);
 });
 
+test('revenueSummary: khong co don -> moi so = 0', () => {
+  assert.deepEqual(revenueSummary([]), {
+    planRevenue: 0, listingGross: 0, sellerPayable: 0, commission: 0, refunded: 0, orders: 0, grossRevenue: 0, platformRevenue: 0,
+  });
+});
+
+test('revenueSummary: truyen thieu sellerAmountVnd -> phan nguoi ban 0, hoa hong = ca gia', () => {
+  const s = revenueSummary([{ itemType: 'listing', unitPriceVnd: 25000n, status: 'active' }]);
+  assert.deepEqual(
+    { gross: s.listingGross, seller: s.sellerPayable, commission: s.commission, platform: s.platformRevenue, orders: s.orders },
+    { gross: 25000, seller: 0, commission: 25000, platform: 25000, orders: 1 },
+  );
+});
+
 test('khoang thoi gian theo ngay VN; quy doi chi phi AI; lai lo; doi soat vi', () => {
   const now = new Date('2026-10-18T10:00:00Z');
   assert.equal(vnDay(new Date('2026-10-17T17:30:00Z')), '2026-10-18');

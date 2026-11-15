@@ -83,6 +83,16 @@ test('parseStorySettings: ai_cost.story_text.<length> am -> loi', () => {
   assert.throws(() => parseStorySettings(rows), /ai_cost\.story_text\.long/);
 });
 
+test('parseStorySettings: custom_limits.<key> = 0 -> loi, can so nguyen duong', () => {
+  const rows = fullRows().map((r) => (r.key === 'custom_limits.max_pages' ? { ...r, value: 0 } : r));
+  assert.throws(() => parseStorySettings(rows), /custom_limits\.max_pages \(cần số nguyên dương\)/);
+});
+
+test('parseStorySettings: ai_cost.story_text.<length> = 0 (mien phi) -> hop le, bien duoi', () => {
+  const rows = fullRows().map((r) => (r.key === 'ai_cost.story_text.short' ? { ...r, value: 0 } : r));
+  assert.deepEqual(parseStorySettings(rows).storyTextCost, { short: 0, medium: 2, long: 3 });
+});
+
 test('loadStorySettings: doc dung cac tien to roi parse', async () => {
   let where;
   const db = {
