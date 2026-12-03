@@ -1,22 +1,37 @@
-%%{init: {"theme": "neutral", "themeVariables": {"fontFamily": "Arial"}}}%%
+---
+title: Sequence Diagram - Release Due Earnings
+config:
+  theme: neutral
+  themeVariables:
+    background: '#ffffff'
+    noteBkgColor: '#ffffff'
+    noteBorderColor: '#999999'
+    noteTextColor: '#000000'
+---
 sequenceDiagram
   autonumber
   participant CR as :Worker cron (every 15 min)
   participant EL as :EarningLedger
   participant DB as Database
+
   CR->>+EL: releaseDueEarnings(db, now)
-  EL->>DB: earning_pending rows with available_at <= now, no pending refund, not reversed
-  DB-->>EL: due earnings
+  EL->>+DB: SELECT earning_pending rows with available_at <= now, no pending refund, not reversed
+  DB-->>-EL: due earnings
   loop each earning
-    EL->>DB: BEGIN
-    EL->>DB: re-check: not released, not reversed, no pending refund
+    EL->>+DB: BEGIN, re-check: not released, not reversed, no pending refund
+    DB-->>-EL: still due / skipped
     alt still due
-      EL->>DB: SELECT wallets FOR UPDATE
-      EL->>DB: earning_pending_vnd -= amount, earning_available_vnd += amount
-      EL->>DB: INSERT wallet_ledger earning_release (key release:orderItem)
+      EL->>+DB: SELECT wallets FOR UPDATE
+      DB-->>-EL: wallet
+      EL->>+DB: earning_pending_vnd -= amount, earning_available_vnd += amount
+      DB-->>-EL: updated
+      EL->>+DB: INSERT wallet_ledger earning_release (key release:orderItem)
+      DB-->>-EL: ledger entry (duplicate key = already released)
     else skipped
-      EL->>EL: leave for a later run
+      EL->>+EL: leave for a later run
+      deactivate EL
     end
-    EL->>DB: COMMIT
+    EL->>+DB: COMMIT
+    DB-->>-EL: committed
   end
   EL-->>-CR: released count

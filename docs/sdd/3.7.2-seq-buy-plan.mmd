@@ -1,4 +1,5 @@
 ---
+title: Sequence Diagram - Subscribe To A Plan
 config:
   theme: neutral
   themeVariables:
@@ -12,6 +13,8 @@ sequenceDiagram
   actor U as Parent
   participant W as Web App
   participant R as :BillingRoutes
+  participant A as :AuthMiddleware
+  participant V as :ValidateMiddleware
   participant C as :BillingController
   participant BS as :BillingService
   participant ST as :BillingStore
@@ -22,95 +25,162 @@ sequenceDiagram
   participant PO as payOS
 
   Note over U,PO: 1. Checkout
-  U->>W: Choose a plan, click Pay
-  W->>R: POST /api/v1/payments/plans/checkout {planId}
-  R->>R: auth, authorize(parent), validate
-  R->>C: checkoutPlan(req, res)
-  C->>BS: checkoutPlan(user, planId)
-  BS->>DB: SELECT active plan
-  alt plan not found
-    BS-->>C: ApiError 404
-    C-->>W: 404 Plan not found
-  else price = 0
-    BS->>DB: BEGIN, INSERT orders + order_items
-    BS->>ST: fulfillOrder(tx, orderId)
-    ST->>DB: order paid, start new period (see step 3), COMMIT
-    BS-->>C: order, checkoutUrl null
-    C-->>W: 201 order (paid)
-  else price > 0
-    BS->>DB: INSERT orders (pending, payosOrderCode, expires in 15 min) + order_items
-    BS->>PC: paymentRequests.create(orderCode, amount, returnUrl, cancelUrl)
-    PC->>PO: create payment link
-    alt payOS not configured / unavailable
-      BS->>DB: UPDATE orders SET failed
-      BS-->>C: ApiError 503 / 502
-      C-->>W: 503 / 502 Payment not available
-    else link created
-      PO-->>PC: checkoutUrl, paymentLinkId
-      BS->>DB: UPDATE orders SET payosPaymentLinkId
-      BS-->>C: order + checkoutUrl
-      C-->>W: 201 order + checkoutUrl
-      W-->>U: Redirect to payOS page
-      U->>PO: Pay by VietQR / bank transfer
+  U->>+W: Choose a plan, click Pay
+  W->>+R: POST /api/v1/payments/plans/checkout {planId}
+  R->>+A: auth, authorize(parent)
+  A-->>-R: next() (req.user)
+  R->>+V: validate(BillingValidation.checkoutPlan)
+  alt invalid body
+    V-->>W: 400 Validation failed (errors)
+    W-->>U: Show error
+  else valid
+    V-->>-R: next()
+    R->>+C: checkoutPlan(req, res)
+    C->>+BS: checkoutPlan(user, planId)
+    BS->>+DB: SELECT active plan
+    DB-->>-BS: plan / null
+    alt plan not found
+      BS-->>C: ApiError 404
+      C-->>W: 404 Plan not found
+      W-->>U: Show error
+    else price = 0
+      BS->>+DB: BEGIN, INSERT orders + order_items
+      DB-->>-BS: order
+      BS->>+ST: fulfillOrder(tx, orderId) (see step 3)
+      ST-->>-BS: true
+      BS->>+DB: COMMIT
+      DB-->>-BS: committed
+      BS-->>C: order (paid), checkoutUrl null
+      C-->>W: 201 order (paid)
+      W-->>U: Plan is active
+    else price > 0
+      BS->>+DB: INSERT orders (pending, payosOrderCode, expires in 15 min) + order_items
+      DB-->>-BS: order
+      BS->>+PC: paymentRequests.create(orderCode, amount, returnUrl, cancelUrl)
+      PC->>+PO: create payment link
+      PO-->>-PC: checkoutUrl, paymentLinkId / error
+      PC-->>-BS: payment link / error
+      alt payOS not configured / unavailable
+        BS->>+DB: UPDATE orders SET failed
+        DB-->>-BS: updated
+        BS-->>C: ApiError 503 / 502
+        C-->>W: 503 / 502 Payment not available
+        W-->>U: Show error
+      else link created
+        BS->>+DB: UPDATE orders SET payosPaymentLinkId
+        DB-->>-BS: updated
+        BS-->>C: order + checkoutUrl
+        C-->>W: 201 order + checkoutUrl
+        W-->>U: Redirect to payOS page
+        U->>PO: Pay by VietQR / bank transfer
+      end
     end
+    deactivate BS
+    deactivate C
+    deactivate R
+    deactivate W
   end
 
   Note over U,PO: 2. Confirm payment (webhook or return page, both idempotent)
   par payOS webhook
-    PO->>R: POST /api/v1/payments/payos/webhook (signed body)
-    R->>C: payosWebhook(req, res)
-    C->>BS: handleWebhook(body)
-    BS->>PC: webhooks.verify(body)
-    BS->>DB: INSERT webhook_logs (signatureValid)
+    PO->>+R: POST /api/v1/payments/payos/webhook (signed body)
+    R->>+C: payosWebhook(req, res)
+    C->>+BS: handleWebhook(body)
+    BS->>+PC: webhooks.verify(body)
+    PC-->>-BS: data / invalid signature
+    BS->>+DB: INSERT webhook_logs (signatureValid)
+    DB-->>-BS: log
     alt invalid signature / unknown order / code not 00 / amount too low
-      BS->>DB: UPDATE webhook_logs SET reason
+      BS->>+DB: UPDATE webhook_logs SET reason
+      DB-->>-BS: updated
     else valid
-      BS->>ST: fulfillOrder(tx, orderId, transactionId)
-      BS->>DB: UPDATE webhook_logs SET processed (or "needs manual refund" if order closed)
+      BS->>+ST: fulfillOrder(tx, orderId, transactionId) (see step 3)
+      ST-->>-BS: true / false
+      BS->>+DB: UPDATE webhook_logs SET processed (or "needs manual refund" if order closed)
+      DB-->>-BS: updated
     end
-    C-->>PO: 200 OK
+    BS-->>-C: done
+    C-->>-PO: 200 OK
+    deactivate R
   and return page
-    PO-->>W: Redirect to /parent/billing/result?orderId
-    W->>R: GET /api/v1/payments/orders/:orderId
-    R->>C: getOrder(req, res)
-    C->>BS: getOrder(user, orderId)
-    BS->>DB: SELECT order (buyer)
+    PO-->>U: Redirect to /parent/billing/result?orderId
+    U->>+W: Open result page
+    W->>+R: GET /api/v1/payments/orders/:orderId
+    R->>+A: auth(req)
+    A-->>-R: next() (req.user)
+    R->>+V: validate(BillingValidation.getOrder)
+    V-->>-R: next() (400 if invalid)
+    R->>+C: getOrder(req, res)
+    C->>+BS: getOrder(user, orderId)
+    BS->>+DB: SELECT order (buyer)
+    DB-->>-BS: order
     opt order pending or expired
-      BS->>PC: paymentRequests.get(orderCode)
-      PC->>PO: get payment status
+      BS->>+PC: paymentRequests.get(orderCode)
+      PC->>+PO: get payment status
+      PO-->>-PC: status, amount
+      PC-->>-BS: status, amount
       alt PAID and amount ok
-        BS->>ST: fulfillOrder(tx, orderId, transactionId)
+        BS->>+ST: fulfillOrder(tx, orderId, transactionId) (see step 3)
+        ST-->>-BS: true / false
       else CANCELLED / EXPIRED
-        BS->>ST: closeOrder(tx, orderId, cancelled / expired)
+        BS->>+ST: closeOrder(tx, orderId, cancelled / expired)
+        ST->>+DB: UPDATE orders SET cancelled / expired (only if pending)
+        DB-->>-ST: count
+        ST-->>-BS: closed
       end
     end
-    C-->>W: 200 order status
-    W-->>U: Show payment result
+    BS-->>-C: order
+    C-->>-W: 200 order status
+    deactivate R
+    W-->>-U: Show payment result
   end
 
-  Note over U,PO: 3. fulfillOrder (inside one transaction)
-  ST->>DB: UPDATE orders SET paid (only if pending / expired)
+  Note over U,PO: 3. fulfillOrder (inside the caller's transaction)
+  BS->>+ST: fulfillOrder(tx, orderId, transactionId)
+  ST->>+DB: UPDATE orders SET paid (only if pending / expired)
+  DB-->>-ST: count
   alt already paid (duplicate call)
     ST-->>BS: false (no change)
   else same paid plan as current subscription
-    ST->>DB: UPDATE subscriptions SET periodEnd + durationMonths (renewal)
+    ST->>+DB: UPDATE subscriptions SET periodEnd + durationMonths (renewal)
+    DB-->>-ST: subscription
+    ST-->>BS: true
   else different plan
-    ST->>DB: old subscription cancelled, INSERT subscriptions (active, new period)
-    ST->>CL: grantCredit(userId, creditsPerMonth, key grant:sub:0)
-    CL->>DB: UPDATE wallets, INSERT wallet_ledger (credit_grant)
+    ST->>+DB: old subscription cancelled, INSERT subscriptions (active, new period)
+    DB-->>-ST: subscription
+    ST->>+CL: grantCredit(userId, creditsPerMonth, key grant:sub:0)
+    CL->>+DB: SELECT wallets FOR UPDATE, UPDATE wallets, INSERT wallet_ledger (credit_grant)
+    DB-->>-CL: ledger entry
+    CL-->>-ST: granted
+    ST-->>BS: true
   end
+  deactivate ST
 
   Note over U,PO: 4. Billing cycle (worker every 15 minutes)
-  BW->>ST: runBillingCycle(now)
-  ST->>DB: SELECT active subscriptions with nextCreditGrantAt due
+  BW->>+ST: runBillingCycle(now)
+  ST->>+DB: SELECT active subscriptions with nextCreditGrantAt due
+  DB-->>-ST: due subscriptions
   loop each due subscription
     alt still inside period
-      ST->>CL: expireCredit (last month), grantCredit (new month)
-      ST->>DB: UPDATE subscriptions SET nextCreditGrantAt + 1 month
+      ST->>+CL: expireCredit (last month), grantCredit (new month)
+      CL->>+DB: UPDATE wallets, INSERT wallet_ledger (credit_expire, credit_grant)
+      DB-->>-CL: ledger entries
+      CL-->>-ST: done
+      ST->>+DB: UPDATE subscriptions SET nextCreditGrantAt + 1 month
+      DB-->>-ST: updated
     else period ended (FREE renews, paid plan expires)
-      ST->>CL: expireCredit (remaining)
-      ST->>DB: subscription expired, INSERT new FREE subscription
-      ST->>CL: grantCredit (FREE month)
+      ST->>+CL: expireCredit (remaining)
+      CL->>+DB: UPDATE wallets, INSERT wallet_ledger (credit_expire)
+      DB-->>-CL: ledger entry
+      CL-->>-ST: done
+      ST->>+DB: subscription expired, INSERT new FREE subscription
+      DB-->>-ST: subscription
+      ST->>+CL: grantCredit (FREE month)
+      CL->>+DB: UPDATE wallets, INSERT wallet_ledger (credit_grant)
+      DB-->>-CL: ledger entry
+      CL-->>-ST: done
     end
   end
-  ST->>DB: UPDATE orders SET expired where pending and past expiresAt
+  ST->>+DB: UPDATE orders SET expired where pending and past expiresAt
+  DB-->>-ST: count
+  ST-->>-BW: summary

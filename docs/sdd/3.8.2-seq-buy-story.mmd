@@ -1,48 +1,89 @@
-%%{init: {"theme": "neutral", "themeVariables": {"fontFamily": "Arial"}}}%%
+---
+title: Sequence Diagram - Buy A Story
+config:
+  theme: neutral
+  themeVariables:
+    background: '#ffffff'
+    noteBkgColor: '#ffffff'
+    noteBorderColor: '#999999'
+    noteTextColor: '#000000'
+---
 sequenceDiagram
   autonumber
   actor B as Buyer (Parent)
   participant W as Web App
-  participant C as :MarketRoutes
+  participant R as :MarketRoutes
+  participant A as :AuthMiddleware
+  participant V as :ValidateMiddleware
   participant M as :MarketService
   participant S as :BillingService
   participant ST as :BillingStore
+  participant EL as :EarningLedger
   participant DB as Database
   participant PO as payOS
-  B->>W: Click Buy on a listing
-  W->>+C: POST /api/v1/market/checkout {listingId}
-  C->>+M: checkoutListing(user, listingId)
-  M->>DB: SELECT listing published, seller approved
-  DB-->>M: Listing or null
-  alt not found / own listing / already owned
-    M-->>C: ApiError 404 / 422 / 409
-    C-->>W: error
-  else can buy
-    M->>DB: market.seller_share_rate
-    M->>+S: checkoutOrder(user, price, item: listing + share snapshot)
-    alt price = 0
-      S->>+ST: fulfillOrder(tx, orderId)
-      ST->>DB: order paid, INSERT entitlements, free claim count + 1
-      ST-->>-S: ok
-      S-->>M: {order, checkoutUrl: null}
-    else price > 0
-      S->>DB: INSERT orders (pending) + order_items
-      S->>PO: paymentRequests.create
-      PO-->>S: checkoutUrl
-      S-->>M: {order, checkoutUrl}
+
+  Note over B,PO: 1. Checkout
+  B->>+W: Click Buy on a listing
+  W->>+R: POST /api/v1/market/checkout {listingId}
+  R->>+A: auth, authorize(parent)
+  A-->>-R: next() (req.user)
+  R->>+V: validate(MarketValidation.checkout)
+  alt invalid body
+    V-->>W: 400 Validation failed (errors)
+    W-->>B: Show error
+  else valid
+    V-->>-R: next()
+    R->>+M: checkoutListing(user, listingId)
+    M->>+DB: SELECT listing (published), seller (approved), active entitlement
+    DB-->>-M: listing / null, entitlement / null
+    alt not found / own listing / already owned
+      M-->>R: ApiError 404 / 422 / 409
+      R-->>W: 404 / 422 / 409 error
+      W-->>B: Show error
+    else can buy
+      M->>+DB: SELECT platform_settings market.seller_share_rate
+      DB-->>-M: share rate (0.8)
+      M->>+S: checkoutOrder(user, price, item: listing + share snapshot)
+      alt price = 0
+        S->>+DB: BEGIN, INSERT orders + order_items
+        DB-->>-S: order
+        S->>+ST: fulfillOrder(tx, orderId)
+        ST->>+DB: order paid, INSERT entitlements, free claim count + 1, COMMIT
+        DB-->>-ST: committed
+        ST-->>-S: true
+      else price > 0
+        S->>+DB: INSERT orders (pending) + order_items
+        DB-->>-S: order
+        S->>+PO: paymentRequests.create (via PayOSClient)
+        PO-->>-S: checkoutUrl
+      end
+      S-->>-M: {order, checkoutUrl or null}
+      M-->>-R: CheckoutResult
+      R-->>-W: 201 order (+ checkoutUrl)
+      W-->>-B: Story owned (free) / redirect to payOS page
     end
-    S-->>-M: CheckoutResult
-    M-->>C: CheckoutResult
-    C-->>W: 201
   end
-  deactivate M
-  deactivate C
-  PO->>S: POST /payments/payos/webhook (paid)
-  S->>+ST: fulfillOrder(tx, orderId)
-  ST->>DB: order paid, INSERT entitlements, purchase count + 1
-  ST->>DB: recordEarning: seller earning_pending (available after hold days)
-  opt buyer already had an active entitlement
-    ST->>DB: INSERT refund_requests (duplicate purchase)
+
+  Note over B,PO: 2. payOS confirms payment (webhook, see Subscribe To A Plan step 2)
+  PO->>+S: POST /api/v1/payments/payos/webhook (paid)
+  S->>+ST: fulfillOrder(tx, orderId, transactionId)
+  ST->>+DB: UPDATE orders SET paid (only if pending / expired)
+  DB-->>-ST: count
+  alt already paid (duplicate webhook)
+    ST-->>S: false (no change)
+  else paid now
+    ST->>+DB: INSERT entitlements, purchase count + 1
+    DB-->>-ST: entitlement
+    ST->>+EL: recordEarning(seller, amount x share rate)
+    EL->>+DB: SELECT wallets FOR UPDATE, UPDATE earning_pending_vnd, INSERT wallet_ledger (earning_pending, available after hold days)
+    DB-->>-EL: ledger entry
+    EL-->>-ST: recorded
+    opt buyer already had an active entitlement
+      ST->>+DB: INSERT refund_requests (duplicate purchase)
+      DB-->>-ST: refund request
+    end
+    ST-->>S: true
   end
-  ST-->>-S: processed
+  deactivate ST
+  S-->>-PO: 200 OK
   W-->>B: Story is in Owned stories, add it to a child bookshelf

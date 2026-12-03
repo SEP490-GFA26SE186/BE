@@ -1,48 +1,103 @@
-%%{init: {"theme": "neutral", "themeVariables": {"fontFamily": "Arial"}}}%%
+---
+title: Sequence Diagram - Publish Question Template
+config:
+  theme: neutral
+  themeVariables:
+    background: '#ffffff'
+    noteBkgColor: '#ffffff'
+    noteBorderColor: '#999999'
+    noteTextColor: '#000000'
+---
 sequenceDiagram
   autonumber
   actor M as Specialist
   participant W as Web App
+  participant RT as :QuestionTemplatesRoutes
+  participant A as :AuthMiddleware
+  participant V as :ValidateMiddleware
   participant C as :QuestionTemplatesController
   participant S as :QuestionTemplatesService
   participant R as :TemplateRules
   participant DB as Database
-  M->>W: Create template for a sub-skill
-  W->>+C: POST /api/v1/question-templates {subSkillId, title, answerFormat}
-  C->>+S: createTemplate(user, body)
-  S->>R: draftDefaults(answerFormat)
-  R-->>S: default content
-  S->>DB: INSERT question_templates + version 1 (draft)
-  DB-->>S: QuestionTemplate
-  S-->>-C: template
-  C-->>-W: 201 template
-  M->>W: Edit question frame, option descriptions, scores
-  W->>+C: PUT /api/v1/question-templates/:id/draft {content}
+
+  Note over M,DB: 1. Create template (version 1 = draft)
+  M->>+W: Create template for a sub-skill
+  W->>+RT: POST /api/v1/question-templates {subSkillId, title, answerFormat}
+  RT->>+A: auth, authorize(specialist, admin)
+  A-->>-RT: next() (req.user)
+  RT->>+V: validate(QuestionTemplatesValidation.create)
+  alt invalid body
+    V-->>W: 400 Validation failed (errors)
+    W-->>M: Show field errors
+  else valid
+    V-->>-RT: next()
+    RT->>+C: create(req, res)
+    C->>+S: createTemplate(user, body)
+    S->>+R: draftDefaults(answerFormat)
+    R-->>-S: default content
+    S->>+DB: INSERT question_templates + version 1 (draft)
+    DB-->>-S: template
+    S-->>-C: template
+    C-->>-W: 201 template
+    deactivate RT
+    W-->>-M: Open template editor
+  end
+
+  Note over M,DB: 2. Save draft
+  M->>+W: Edit question frame, option descriptions, scores
+  W->>+RT: PUT /api/v1/question-templates/:id/draft {content}
+  RT->>+A: auth, authorize(specialist, admin)
+  A-->>-RT: next() (req.user)
+  RT->>+V: validate(QuestionTemplatesValidation.draft)
+  V-->>-RT: next() (400 if invalid)
+  RT->>+C: saveDraft(req, res)
   C->>+S: saveDraft(user, id, body)
   alt draft exists
-    S->>DB: UPDATE version WHERE status = draft
+    S->>+DB: UPDATE version WHERE status = draft
+    DB-->>-S: version
   else no draft
-    S->>DB: INSERT version = max + 1 (copied from latest published)
+    S->>+DB: INSERT version = max + 1 (copied from latest published)
+    DB-->>-S: version / P2002 (someone saved first)
   end
-  DB-->>S: saved (P2002 -> 409 reload)
-  S-->>-C: template
-  C-->>-W: 200
-  M->>W: Click Publish
-  W->>+C: POST /api/v1/question-templates/:id/publish
+  alt P2002 conflict
+    S-->>C: ApiError 409
+    C-->>W: 409 Reload and try again
+    W-->>M: Show error
+  else saved
+    S-->>-C: template
+    C-->>-W: 200 template
+    deactivate RT
+    W-->>-M: Draft saved
+  end
+
+  Note over M,DB: 3. Publish the draft
+  M->>+W: Click Publish
+  W->>+RT: POST /api/v1/question-templates/:id/publish
+  RT->>+A: auth, authorize(specialist, admin)
+  A-->>-RT: next() (req.user)
+  RT->>+V: validate(QuestionTemplatesValidation.publish)
+  V-->>-RT: next() (400 if invalid)
+  RT->>+C: publish(req, res)
   C->>+S: publish(user, id)
-  S->>DB: SELECT template + versions
-  DB-->>S: QuestionTemplate
+  S->>+DB: SELECT template + versions
+  DB-->>-S: template
   alt no draft
     S-->>C: ApiError 409
     C-->>W: 409 No draft to publish
+    W-->>M: Show error
   else draft found
     S->>+R: assertVersionComplete(answerFormat, draft)
     R-->>-S: ok / ApiError 422 missing fields
-    S->>DB: UPDATE version SET status = published WHERE status = draft
-    DB-->>S: count
-    S-->>C: template with new published version
-    C-->>W: 200
+    alt draft incomplete
+      S-->>C: ApiError 422
+      C-->>W: 422 Missing fields
+      W-->>M: Highlight missing fields
+    else complete
+      S->>+DB: UPDATE version SET status = published WHERE status = draft
+      DB-->>-S: count
+      S-->>-C: template with new published version
+      C-->>-W: 200 template
+      deactivate RT
+      W-->>-M: Show published version
+    end
   end
-  deactivate S
-  deactivate C
-  W-->>M: Show published version

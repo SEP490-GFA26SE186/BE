@@ -1,42 +1,76 @@
-%%{init: {"theme": "neutral", "themeVariables": {"fontFamily": "Arial"}}}%%
+---
+title: Sequence Diagram - Report And Auto-suspension
+config:
+  theme: neutral
+  themeVariables:
+    background: '#ffffff'
+    noteBkgColor: '#ffffff'
+    noteBorderColor: '#999999'
+    noteTextColor: '#000000'
+---
 sequenceDiagram
   autonumber
   actor P as Parent
   actor M as Specialist
   participant W as Web App
   participant C as :MonitoringRoutes
+  participant A as :AuthMiddleware
+  participant V as :ValidateMiddleware
   participant S as :MonitoringService
   participant R as :MonitoringRules
   participant PC as :PublishingController
   participant DB as Database
-  P->>W: Report a listing (category, page)
+
+  Note over P,DB: 1. Parent reports a listing
+  P->>+W: Report a listing (category, page)
   W->>+C: POST /api/v1/market/listings/:listingId/reports {category, description, pageId}
-  C->>+S: createReport(user, listingId, body)
-  S->>DB: BEGIN, SELECT listings FOR UPDATE
-  DB-->>S: Listing
-  alt not published / own listing / already reported
-    S-->>C: ApiError 404 / 422 / 409
-  else ok
-    S->>DB: INSERT content_reports (open)
-    S->>DB: open reports of this listing in the last 24 h
-    DB-->>S: reporter ids
-    S->>R: reachesThreshold(reporters, moderation.report_threshold)
-    R-->>S: true / false
-    opt threshold reached
-      S->>DB: UPDATE listings SET suspended, INSERT moderation_reviews (report_followup)
+  C->>+A: auth, authorize(parent)
+  A-->>-C: next() (req.user)
+  C->>+V: validate(params.listingId, body)
+  alt invalid body
+    V-->>W: 400 Validation failed (errors)
+    W-->>P: Show field errors
+  else valid
+    V-->>-C: next()
+    C->>+S: createReport(user, listingId, body)
+    S->>+DB: BEGIN, SELECT listings FOR UPDATE
+    DB-->>-S: listing
+    alt not published / own listing / already reported
+      S-->>C: ApiError 404 / 422 / 409
+      C-->>W: 404 / 422 / 409 error
+      W-->>P: Show error
+    else ok
+      S->>+DB: INSERT content_reports (open)
+      DB-->>-S: report
+      S->>+DB: SELECT open reports of this listing in the last 24 h
+      DB-->>-S: reporter ids
+      S->>+R: reachesThreshold(reporters, moderation.report_threshold)
+      R-->>-S: true / false
+      opt threshold reached
+        S->>+DB: UPDATE listings SET suspended, INSERT moderation_reviews (report_followup)
+        DB-->>-S: listing, review
+      end
+      S->>+DB: COMMIT
+      DB-->>-S: committed
+      S-->>-C: {reportId, suspended}
+      C-->>-W: 201 report received
+      W-->>-P: Thank you, we will review it
     end
-    S->>DB: COMMIT
-    S-->>C: {reportId, suspended}
   end
-  deactivate S
-  C-->>-W: 201 / error
-  M->>W: Claim follow-up review, view all pages
-  W->>PC: POST /moderation/submissions/:reviewId/claim, /pages/:pageId/view
-  M->>W: Decide approved or taken_down
+
+  Note over P,DB: 2. Specialist handles the follow-up review (same flow as Moderate A Story Submission)
+  M->>+W: Claim follow-up review, view all pages
+  W->>+PC: POST /moderation/submissions/:reviewId/claim, /pages/:pageId/view
+  PC-->>-W: 200 review detail, progress
+  W-->>-M: Show story to review
+  M->>+W: Decide approved or taken_down
   W->>+PC: POST /api/v1/moderation/submissions/:reviewId/decision
   alt approved
-    PC->>DB: listing back to published, open reports resolved
+    PC->>+DB: listing back to published, open reports resolved
+    DB-->>-PC: updated
   else taken_down
-    PC->>DB: listing archived, reports resolved, issueStrikeTx (source takedown)
+    PC->>+DB: listing archived, reports resolved, issueStrikeTx (source takedown)
+    DB-->>-PC: updated, strike
   end
-  PC-->>-W: 200
+  PC-->>-W: 200 decision saved
+  W-->>-M: Back to queue

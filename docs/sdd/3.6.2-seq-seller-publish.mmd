@@ -1,4 +1,5 @@
 ---
+title: Sequence Diagram - Become A Seller And Publish A Story
 config:
   theme: neutral
   themeVariables:
@@ -13,6 +14,8 @@ sequenceDiagram
   actor SP as Specialist
   participant W as Web App
   participant R as :Sellers / Listings / ModerationRoutes
+  participant A as :AuthMiddleware
+  participant V as :ValidateMiddleware
   participant C as :PublishingController
   participant PS as :PublishingService
   participant PR as :PublishRules
@@ -21,80 +24,140 @@ sequenceDiagram
   participant DB as Database
 
   Note over U,DB: 1. Apply to become a seller
-  U->>W: Fill seller profile (display name, bio, expertise)
-  W->>R: POST /api/v1/sellers/apply
-  R->>C: applySeller(req, res)
-  C->>PS: applySeller(user, body)
-  PS->>DB: SELECT active subscription + plan, seller_profiles
-  alt plan cannot sell
-    PS-->>C: ApiError 422
-    C-->>W: 422 Upgrade plan to sell stories
-  else already pending / approved / suspended
-    PS-->>C: ApiError 409 / 403
-    C-->>W: 409 / 403 error
-  else ok (new or previously rejected)
-    PS->>DB: UPSERT seller_profiles (pending)
-    C-->>W: 201 seller profile (pending)
+  U->>+W: Fill seller profile (display name, bio, expertise)
+  W->>+R: POST /api/v1/sellers/apply
+  R->>+A: auth, authorize(parent)
+  A-->>-R: next() (req.user)
+  R->>+V: validate(PublishingValidation.applySeller)
+  alt invalid body
+    V-->>W: 400 Validation failed (errors)
+    W-->>U: Show field errors
+  else valid
+    V-->>-R: next()
+    R->>+C: applySeller(req, res)
+    C->>+PS: applySeller(user, body)
+    PS->>+DB: SELECT active subscription + plan, seller_profiles
+    DB-->>-PS: plan, seller profile / null
+    alt plan cannot sell
+      PS-->>C: ApiError 422
+      C-->>W: 422 Upgrade plan to sell stories
+      W-->>U: Show error
+    else already pending / approved / suspended
+      PS-->>C: ApiError 409 / 403
+      C-->>W: 409 / 403 error
+      W-->>U: Show error
+    else ok (new or previously rejected)
+      PS->>+DB: UPSERT seller_profiles (pending)
+      DB-->>-PS: seller profile
+      PS-->>-C: seller profile
+      C-->>-W: 201 seller profile (pending)
+      deactivate R
+      W-->>-U: Application sent, waiting for approval
+    end
   end
 
   Note over U,DB: 2. Specialist approves the seller
-  SP->>W: Open seller applications
-  W->>R: GET /api/v1/moderation/sellers?status=pending
-  R->>C: listSellerApplications(req, res)
-  C-->>W: 200 pending profiles
-  SP->>W: Approve or reject
-  W->>R: POST /api/v1/moderation/sellers/:userId/decision {approve}
-  R->>C: decideSeller(req, res)
-  C->>PS: decideSeller(moderator, userId, body)
-  PS->>DB: UPDATE seller_profiles SET approved / rejected (only if pending)
+  SP->>+W: Open seller applications
+  W->>+R: GET /api/v1/moderation/sellers?status=pending
+  R->>+A: auth, authorize(specialist, admin)
+  A-->>-R: next() (req.user)
+  R->>+V: validate(PublishingValidation.sellerList)
+  V-->>-R: next() (400 if invalid)
+  R->>+C: listSellerApplications(req, res)
+  C->>+PS: listSellerApplications(query)
+  PS->>+DB: SELECT seller_profiles WHERE pending
+  DB-->>-PS: profiles
+  PS-->>-C: profiles
+  C-->>-W: 200 pending profiles
+  deactivate R
+  W-->>-SP: Show applications
+  SP->>+W: Approve or reject
+  W->>+R: POST /api/v1/moderation/sellers/:userId/decision {approve}
+  R->>+A: auth, authorize(specialist, admin)
+  A-->>-R: next() (req.user)
+  R->>+V: validate(PublishingValidation.sellerDecision)
+  V-->>-R: next() (400 if invalid)
+  R->>+C: decideSeller(req, res)
+  C->>+PS: decideSeller(moderator, userId, body)
+  PS->>+DB: UPDATE seller_profiles SET approved / rejected (only if pending)
+  DB-->>-PS: count
   alt no pending profile
     PS-->>C: ApiError 404
     C-->>W: 404 error
+    W-->>SP: Show error
   else updated
-    C-->>W: 200 seller profile
+    PS-->>-C: seller profile
+    C-->>-W: 200 seller profile
+    deactivate R
+    W-->>-SP: Show decision
   end
 
   Note over U,DB: 3. Publish a story (new listing or new version of a live listing)
-  U->>W: Pick a finished story, set title, price, character aliases
+  U->>+W: Pick a finished story, set title, price, character aliases
   alt new listing
-    W->>R: POST /api/v1/listings {storyId, title, priceVnd, aliases}
-    R->>C: createListing(req, res)
-    C->>PS: createListing(user, body)
+    W->>+R: POST /api/v1/listings {storyId, title, priceVnd, aliases}
+    R->>+A: auth, authorize(parent)
+    A-->>-R: next() (req.user)
+    R->>+V: validate(PublishingValidation.createListing)
+    V-->>-R: next() (400 if invalid)
+    R->>+C: createListing(req, res)
+    C->>+PS: createListing(user, body)
   else new version of a published listing
-    W->>R: POST /api/v1/listings/:listingId/versions {title, priceVnd, aliases}
-    R->>C: createListingVersion(req, res)
-    C->>PS: createListingVersion(user, listingId, body)
-    PS->>DB: SELECT live listing, pending version
-    alt not published / a version is already pending
+    W->>+R: POST /api/v1/listings/:listingId/versions {title, priceVnd, aliases}
+    R->>+A: auth, authorize(parent)
+    A-->>-R: next() (req.user)
+    R->>+V: validate(PublishingValidation.createVersion)
+    V-->>-R: next() (400 if invalid)
+    R->>+C: createListingVersion(req, res)
+    C->>+PS: createListingVersion(user, listingId, body)
+    PS->>+DB: SELECT live listing, pending version
+    DB-->>-PS: listing, pending version / null
+    opt not published / a version is already pending
       PS-->>C: ApiError 409
       C-->>W: 409 error
     end
-    PS->>PS: createListing(user, body, previousListingId)
+    PS->>+PS: createListing(user, body, previousListingId)
+    deactivate PS
   end
-  PS->>DB: SELECT seller_profiles, active plan
-  PS->>PR: validPriceVnd(priceVnd)
+  PS->>+DB: SELECT seller_profiles, active plan
+  DB-->>-PS: seller profile, plan
+  PS->>+PR: validPriceVnd(priceVnd)
+  PR-->>-PS: true / false
   alt seller not approved / plan cannot sell / invalid price
     PS-->>C: ApiError 403 / 422 / 422
     C-->>W: error
+    W-->>U: Show error
   else ok
-    PS->>DB: SELECT private story with pages, checkpoints, characters
-    PS->>PR: findReviewGaps, aliasErrors, leftoverNameErrors
+    PS->>+DB: SELECT private story with pages, checkpoints, characters
+    DB-->>-PS: story
+    PS->>+PR: findReviewGaps, aliasErrors, leftoverNameErrors
+    PR-->>-PS: errors / none
     alt story not reviewed / has gaps / real family name left
       PS-->>C: ApiError 422 (details)
       C-->>W: 422 Remove personal info / finish the story
+      W-->>U: Show what to fix
     else ok
-      PS->>DB: BEGIN, copy story as kind published (aliases, scenes, pages, checkpoints, options)
-      PS->>DB: INSERT listings (submitted, priceVnd, previousListingId), INSERT moderation_reviews (submission)
+      PS->>+DB: BEGIN, copy story as kind published (aliases, scenes, pages, checkpoints, options)
+      DB-->>-PS: published copy
+      PS->>+DB: INSERT listings (submitted, priceVnd, previousListingId), INSERT moderation_reviews (submission)
+      DB-->>-PS: listing
       opt new version with narration
-        PS->>NST: reuseNarration(copy, live story, voice)
-        NST->>DB: copy ready clips whose fingerprint did not change
+        PS->>+NST: reuseNarration(copy, live story, voice)
+        NST->>+DB: copy ready clips whose fingerprint did not change
+        DB-->>-NST: copied clips
+        NST-->>-PS: done
       end
-      PS->>NS: prepareNarration(tx, copyId)
-      NS->>DB: queue narration clips for remaining segments
-      PS->>DB: COMMIT
-      PS->>NS: dispatchNarration(jobs) (see 3.4)
-      PS-->>C: listing + narration progress
-      C-->>W: 201 listing submitted
-      W-->>U: Waiting for moderation
+      PS->>+NS: prepareNarration(tx, copyId)
+      NS->>+DB: queue narration clips for remaining segments
+      DB-->>-NS: clip jobs
+      NS-->>-PS: clip jobs
+      PS->>+DB: COMMIT
+      DB-->>-PS: committed
+      PS->>+NS: dispatchNarration(jobs) (see Review Story And Generate Narration)
+      NS-->>-PS: queued
+      PS-->>-C: listing + narration progress
+      C-->>-W: 201 listing submitted
+      deactivate R
+      W-->>-U: Waiting for moderation
     end
   end

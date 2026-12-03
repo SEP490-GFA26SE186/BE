@@ -1,4 +1,5 @@
 ---
+title: Sequence Diagram - Write A Story With AI
 config:
   theme: neutral
   themeVariables:
@@ -12,6 +13,8 @@ sequenceDiagram
   actor U as Parent
   participant W as Web App
   participant R as :StoriesRoutes
+  participant A as :AuthMiddleware
+  participant V as :ValidateMiddleware
   participant C as :StoriesController
   participant GS as :StoriesGenerationService
   participant CL as :CreditLedger
@@ -23,80 +26,120 @@ sequenceDiagram
   participant AIS as AI Service
 
   Note over U,AIS: 1. Start generation
-  U->>W: Click Write with AI on a draft story
-  W->>R: POST /api/v1/stories/:id/generate
-  R->>C: generateStory(req, res)
-  C->>GS: startGeneration(user, storyId)
-  GS->>DB: SELECT story (owner), users.aiBlockedUntil
+  U->>+W: Click Write with AI on a draft story
+  W->>+R: POST /api/v1/stories/:id/generate
+  R->>+A: auth(req)
+  A-->>-R: next() (req.user)
+  R->>+V: validate(StoriesValidation.storyOnly)
+  V-->>-R: next() (400 if invalid id)
+  R->>+C: generateStory(req, res)
+  C->>+GS: startGeneration(user, storyId)
+  GS->>+DB: SELECT story (owner), users.aiBlockedUntil
+  DB-->>-GS: story, aiBlockedUntil
   alt not owner / length custom / AI blocked / real name left in content
     GS-->>C: ApiError 404 / 422 / 403 / 422
     C-->>W: error
+    W-->>U: Show error
   else ok
-    GS->>DB: SELECT story_text cost for this length
-    GS->>DB: BEGIN, UPDATE stories SET generating (where not generating)
+    GS->>+DB: SELECT ai_cost.story_text for this length
+    DB-->>-GS: cost
+    GS->>+DB: BEGIN, UPDATE stories SET generating (where not generating)
+    DB-->>-GS: count
     alt already generating / child has read this story
       GS-->>C: ApiError 409 (rollback)
       C-->>W: 409 Cannot write now
+      W-->>U: Show error
     else ok
-      GS->>DB: INSERT ai_requests (story_text, queued, creditsCharged)
-      GS->>CL: holdCredit(userId, cost)
+      GS->>+DB: INSERT ai_requests (story_text, queued, creditsCharged)
+      DB-->>-GS: aiRequest
+      GS->>+CL: holdCredit(userId, cost)
+      CL->>+DB: SELECT wallets FOR UPDATE
+      DB-->>-CL: wallet
       alt not enough credit
         CL-->>GS: ApiError 402 (rollback)
         GS-->>C: ApiError 402
         C-->>W: 402 Not enough credit
+        W-->>U: Show error
       else held
-        CL->>DB: UPDATE wallets, INSERT wallet_ledger (credit_hold), COMMIT
-        GS->>Q: enqueueAiJob(story_text, ai_request_id)
+        CL->>+DB: UPDATE wallets, INSERT wallet_ledger (credit_hold), COMMIT
+        DB-->>-CL: committed
+        CL-->>-GS: held
+        GS->>+Q: enqueueAiJob(story_text, aiRequestId)
+        Q-->>-GS: job id / error
         alt enqueue fails (Redis down)
-          GS->>ST: finalizeFailure(ENQUEUE_FAILED)
-          ST->>DB: ai_requests failed, recompute story status, release credit
+          GS->>+ST: finalizeFailure(ENQUEUE_FAILED)
+          ST->>+DB: ai_requests failed, recompute story status, release credit
+          DB-->>-ST: committed
+          ST-->>-GS: done
           GS-->>C: ApiError 503
           C-->>W: 503 AI unavailable, credit refunded
+          W-->>U: Show error
         else queued
-          GS-->>C: aiRequestId
-          C-->>W: 202 aiRequestId
-          W-->>U: Show "AI is writing..."
+          GS-->>-C: aiRequestId
+          C-->>-W: 202 aiRequestId
+          deactivate R
+          W-->>-U: Show "AI is writing..."
         end
       end
     end
   end
 
   Note over U,AIS: 2. Worker writes the story (background)
-  Q->>P: processAiJob(story_text)
-  P->>ST: markProcessing(aiRequestId)
-  ST->>DB: UPDATE ai_requests SET processing (only if queued)
-  P->>ST: loadGenerationInput(aiRequestId)
-  ST->>DB: SELECT story skeleton, characters, topic, checkpoint templates
-  P->>P: buildAiRequest(input)
-  P->>AI: callAi(story_text, payload)
-  AI->>AIS: POST /v1/story/generate
-  AIS-->>AI: pages, scenes, questions, options
+  Q->>+P: processAiJob(story_text)
+  P->>+ST: markProcessing(aiRequestId)
+  ST->>+DB: UPDATE ai_requests SET processing (only if queued)
+  DB-->>-ST: count
+  ST-->>-P: ok
+  P->>+ST: loadGenerationInput(aiRequestId)
+  ST->>+DB: SELECT story skeleton, characters, topic, checkpoint templates
+  DB-->>-ST: rows
+  ST-->>-P: generation input (names as {NVx})
+  P->>+P: buildAiRequest(input)
+  deactivate P
+  P->>+AI: callAi(story_text, payload)
+  AI->>+AIS: POST /v1/story/generate
+  AIS-->>-AI: pages, scenes, questions, options
+  AI-->>-P: response / error
   alt success
-    P->>ST: persistAiResult(aiRequestId, response)
-    ST->>DB: BEGIN, ai_requests succeeded, write pages / checkpoints / options (origin ai), story ready
-    ST->>CL: consumeCredit(userId, aiRequestId)
-    CL->>DB: INSERT wallet_ledger (credit_consume), COMMIT
+    P->>+ST: persistAiResult(aiRequestId, response)
+    ST->>+DB: BEGIN, ai_requests succeeded, write pages / checkpoints / options (origin ai), story ready
+    DB-->>-ST: saved
+    ST->>+CL: consumeCredit(userId, aiRequestId)
+    CL->>+DB: INSERT wallet_ledger (credit_consume), COMMIT
+    DB-->>-CL: committed
+    CL-->>-ST: consumed
+    ST-->>-P: done
     opt story.useAiImage
-      P->>P: queueStoryImages(storyId) (see 3.5)
+      P->>+P: queueStoryImages(storyId) (see Draw Story Illustrations)
+      deactivate P
     end
   else AI error / content blocked / retries exhausted
-    P->>ST: finalizeFailure(failed or blocked)
-    ST->>DB: BEGIN, ai_requests failed / blocked, recompute story status
-    ST->>CL: releaseCredit(userId, amount)
-    CL->>DB: UPDATE wallets, INSERT wallet_ledger (credit_release), COMMIT
+    P->>+ST: finalizeFailure(failed or blocked)
+    ST->>+DB: BEGIN, ai_requests failed / blocked, recompute story status
+    DB-->>-ST: updated
+    ST->>+CL: releaseCredit(userId, amount)
+    CL->>+DB: UPDATE wallets, INSERT wallet_ledger (credit_release), COMMIT
+    DB-->>-CL: committed
+    CL-->>-ST: released
+    ST-->>-P: done
   end
+  P-->>-Q: job finished
 
   Note over U,AIS: 3. Web polls generation status
   loop every few seconds until finished
-    W->>R: GET /api/v1/stories/:id/generation
-    R->>C: getGeneration(req, res)
-    C->>GS: getGeneration(user, storyId)
-    GS->>DB: SELECT latest story_text ai_request
+    W->>+R: GET /api/v1/stories/:id/generation
+    R->>+C: getGeneration(req, res)
+    C->>+GS: getGeneration(user, storyId)
+    GS->>+DB: SELECT latest story_text ai_request
+    DB-->>-GS: aiRequest
     opt still queued / processing after 10 minutes
-      GS->>ST: finalizeFailure(STALE)
-      ST->>DB: mark failed, release credit
+      GS->>+ST: finalizeFailure(STALE)
+      ST->>+DB: mark failed, release credit
+      DB-->>-ST: committed
+      ST-->>-GS: done
     end
-    GS-->>C: status, errorCode, errorMessage
-    C-->>W: 200 generation status
+    GS-->>-C: status, errorCode, errorMessage
+    C-->>-W: 200 generation status
+    deactivate R
   end
   W-->>U: Show written story or error message

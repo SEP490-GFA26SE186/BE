@@ -1,51 +1,125 @@
-%%{init: {"theme": "neutral", "themeVariables": {"fontFamily": "Arial"}}}%%
+---
+title: Sequence Diagram - Request And Pay Withdrawal
+config:
+  theme: neutral
+  themeVariables:
+    background: '#ffffff'
+    noteBkgColor: '#ffffff'
+    noteBorderColor: '#999999'
+    noteTextColor: '#000000'
+---
 sequenceDiagram
   autonumber
   actor S as Seller
   actor A as Admin
   participant W as Web App
-  participant C as :WithdrawalRoutes
+  participant R as :WithdrawalRoutes
+  participant AM as :AuthMiddleware
+  participant V as :ValidateMiddleware
   participant WS as :WithdrawalsService
   participant EL as :EarningLedger
   participant DB as Database
-  S->>W: Enter amount, click Withdraw
-  W->>+C: POST /api/v1/sellers/me/withdrawals {amountVnd}
-  C->>+WS: requestWithdrawal(user, amountVnd)
-  WS->>DB: SELECT seller_profiles (approved, bank account), market.min_withdrawal_vnd
-  DB-->>WS: SellerProfile, settings
-  alt seller not approved
-    WS-->>C: ApiError 403
-  else no bank / bank changed < 24 h / amount < minimum
-    WS-->>C: ApiError 422
-  else ok
-    WS->>DB: BEGIN, SELECT seller_profiles FOR UPDATE
-    WS->>DB: open request exists? 409 (rollback), else INSERT withdrawal_requests (requested, bank snapshot)
-    WS->>+EL: moveEarning(withdrawal_hold: available -> locked)
-    EL->>DB: SELECT wallets FOR UPDATE, INSERT wallet_ledger
-    EL-->>-WS: ok / 422 balance too low (rollback)
-    WS->>DB: COMMIT
-    WS-->>C: WithdrawalRequest
+
+  Note over S,DB: 1. Seller requests a withdrawal
+  S->>+W: Enter amount, click Withdraw
+  W->>+R: POST /api/v1/sellers/me/withdrawals {amountVnd}
+  R->>+AM: auth, authorize(parent)
+  AM-->>-R: next() (req.user)
+  R->>+V: validate(body.amountVnd)
+  alt invalid body
+    V-->>W: 400 Validation failed (errors)
+    W-->>S: Show error
+  else valid
+    V-->>-R: next()
+    R->>+WS: requestWithdrawal(user, amountVnd)
+    WS->>+DB: SELECT seller_profiles (approved, bank account), market.min_withdrawal_vnd
+    DB-->>-WS: seller profile, settings
+    alt seller not approved
+      WS-->>R: ApiError 403
+      R-->>W: 403 error
+      W-->>S: Show error
+    else no bank / bank changed < 24 h / amount < minimum
+      WS-->>R: ApiError 422
+      R-->>W: 422 error
+      W-->>S: Show error
+    else ok
+      WS->>+DB: BEGIN, SELECT seller_profiles FOR UPDATE, open withdrawal request
+      DB-->>-WS: profile, open request / null
+      alt open request exists
+        WS-->>R: ApiError 409 (rollback)
+        R-->>W: 409 A request is already open
+        W-->>S: Show error
+      else none
+        WS->>+DB: INSERT withdrawal_requests (requested, bank snapshot)
+        DB-->>-WS: withdrawal request
+        WS->>+EL: moveEarning(withdrawal_hold: available -> locked)
+        EL->>+DB: SELECT wallets FOR UPDATE, UPDATE wallets, INSERT wallet_ledger
+        DB-->>-EL: ledger entry / balance too low
+        EL-->>-WS: ok / ApiError 422 balance too low (rollback)
+        WS->>+DB: COMMIT
+        DB-->>-WS: committed
+        WS-->>-R: withdrawal request
+        R-->>-W: 201 withdrawal request
+        W-->>-S: Request sent
+      end
+    end
   end
-  deactivate WS
-  C-->>-W: 201 / error
-  A->>W: Open withdrawal list (full account number)
+
+  Note over S,DB: 2. Admin pays by bank transfer (or rejects)
+  A->>+W: Open withdrawal list (full account number)
+  W->>+R: GET /api/v1/admin/withdrawals?status=requested
+  R->>+AM: auth, authorize(admin)
+  AM-->>-R: next() (req.user)
+  R->>+WS: listWithdrawals(status)
+  WS->>+DB: SELECT withdrawal_requests + seller bank info
+  DB-->>-WS: requests
+  WS-->>-R: requests
+  R-->>-W: 200 requests
+  W-->>-A: Show requests
   A->>A: Transfer money to the seller by bank app
-  A->>W: Enter bank transaction ref, click Mark paid
-  W->>+C: POST /api/v1/admin/withdrawals/:id/mark-paid {bankTransactionRef}
-  C->>+WS: markWithdrawalPaid(admin, id, bankTransactionRef)
-  WS->>DB: BEGIN, UPDATE withdrawal_requests SET paid WHERE status = requested
-  alt not requested any more
-    WS-->>C: ApiError 409
-  else updated
-    WS->>EL: moveEarning(withdrawal_paid: locked -= amount)
-    WS->>DB: COMMIT
-    WS-->>C: WithdrawalRequest
+  alt mark paid
+    A->>+W: Enter bank transaction ref, click Mark paid
+    W->>+R: POST /api/v1/admin/withdrawals/:id/mark-paid {bankTransactionRef}
+    R->>+AM: auth, authorize(admin)
+    AM-->>-R: next() (req.user)
+    R->>+V: validate(params.id, body.bankTransactionRef)
+    V-->>-R: next() (400 if invalid)
+    R->>+WS: markWithdrawalPaid(admin, id, bankTransactionRef)
+    WS->>+DB: BEGIN, UPDATE withdrawal_requests SET paid WHERE status = requested
+    DB-->>-WS: count
+    alt not requested any more
+      WS-->>R: ApiError 409 (rollback)
+      R-->>W: 409 error
+      W-->>A: Show error
+    else updated
+      WS->>+EL: moveEarning(withdrawal_paid: locked -= amount)
+      EL->>+DB: SELECT wallets FOR UPDATE, UPDATE wallets, INSERT wallet_ledger
+      DB-->>-EL: ledger entry
+      EL-->>-WS: ok
+      WS->>+DB: COMMIT
+      DB-->>-WS: committed
+      WS-->>-R: withdrawal request (paid)
+      R-->>-W: 200 paid
+      W-->>-A: Marked as paid
+    end
+  else reject (reason required)
+    A->>+W: Enter reason, click Reject
+    W->>+R: POST /api/v1/admin/withdrawals/:id/reject {reason}
+    R->>+AM: auth, authorize(admin)
+    AM-->>-R: next() (req.user)
+    R->>+V: validate(params.id, body.reason)
+    V-->>-R: next() (400 if invalid)
+    R->>+WS: rejectWithdrawal(admin, id, reason)
+    WS->>+DB: BEGIN, UPDATE withdrawal_requests SET rejected WHERE status = requested
+    DB-->>-WS: count
+    WS->>+EL: moveEarning(withdrawal_release: locked -> available)
+    EL->>+DB: SELECT wallets FOR UPDATE, UPDATE wallets, INSERT wallet_ledger
+    DB-->>-EL: ledger entry
+    EL-->>-WS: ok
+    WS->>+DB: COMMIT
+    DB-->>-WS: committed
+    WS-->>-R: withdrawal request (rejected)
+    R-->>-W: 200 rejected
+    W-->>-A: Marked as rejected
   end
-  deactivate WS
-  C-->>-W: 200 / 409
-  opt Admin rejects instead (reason required)
-    W->>C: POST /api/v1/admin/withdrawals/:id/reject {reason}
-    C->>WS: rejectWithdrawal(admin, id, reason)
-    WS->>EL: moveEarning(withdrawal_release: locked -> available)
-  end
-  W-->>S: Withdrawal paid / rejected
+  Note over S,DB: Seller sees the request as paid / rejected in My withdrawals
