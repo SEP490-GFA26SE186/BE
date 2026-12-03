@@ -1,0 +1,76 @@
+---
+title: Sequence Diagram - Register An Account
+config:
+  theme: neutral
+  themeVariables:
+    background: '#ffffff'
+    noteBkgColor: '#ffffff'
+    noteBorderColor: '#999999'
+    noteTextColor: '#000000'
+---
+sequenceDiagram
+  autonumber
+  actor U as Parent
+  participant W as Web App
+  participant R as :AuthRoutes
+  participant V as :ValidateMiddleware
+  participant C as :AuthController
+  participant S as :AuthService
+  participant BS as :BillingStore
+  participant T as :TokenService
+  participant E as :EmailService
+  participant DB as Database
+  participant M as Brevo / SMTP
+
+  U->>+W: Fill sign-up form (username, email, password, full name, phone)
+  W->>+R: POST /api/v1/auth/register
+  R->>+V: validate(AuthValidation.register)
+  alt invalid body
+    V-->>W: 400 Validation failed (errors)
+    W-->>U: Show field errors
+  else valid
+    V-->>-R: next()
+    R->>+C: register(req, res)
+    C->>+S: register(username, email, password, fullName, phone)
+    S->>+DB: SELECT users WHERE email OR username
+    DB-->>-S: user / null
+    alt email or username already used
+      S-->>C: ApiError 409
+      C-->>W: 409 Email already registered / Username already taken
+      W-->>U: Show error
+    else available
+      S->>+S: bcrypt.hash(password, 10)
+      deactivate S
+      S->>+DB: BEGIN, INSERT users (role parent), INSERT wallets
+      DB-->>-S: user
+      S->>+BS: ensureFreeSubscription(tx, userId)
+      BS->>+DB: SELECT active subscription, SELECT FREE plan
+      DB-->>-BS: null, FREE plan
+      BS->>+DB: INSERT subscriptions (FREE) + grant first-month credit
+      DB-->>-BS: subscription
+      BS-->>-S: subscription
+      S->>+DB: COMMIT
+      DB-->>-S: committed
+      S->>+T: generateAuthTokens(user)
+      T->>+T: jwt.sign(sub, role, 15m), random refresh token
+      deactivate T
+      T->>+DB: INSERT auth_tokens (refresh, SHA-256 hash, 7d)
+      DB-->>-T: authToken
+      T-->>-S: accessToken + refreshToken
+      par send verification code (not awaited)
+        S->>+T: generateEmailVerificationToken(userId)
+        T->>+DB: BEGIN, invalidate old email_verify codes, INSERT auth_tokens (email_verify, 24h), COMMIT
+        DB-->>-T: committed
+        T-->>-S: raw code
+        S->>+E: sendVerificationEmail(email, code, name)
+        E->>+M: POST /v3/smtp/email
+        M-->>-E: 201 messageId
+        E-->>-S: sent (failure only logged)
+      and respond immediately
+        S-->>-C: user + tokens
+        C-->>-W: 201 User registered (user + tokens)
+        deactivate R
+      end
+      W-->>-U: Logged in, prompt to verify email
+    end
+  end

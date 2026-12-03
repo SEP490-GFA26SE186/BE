@@ -1,0 +1,69 @@
+---
+title: Sequence Diagram - Edit A Story Page
+config:
+  theme: neutral
+  themeVariables:
+    background: '#ffffff'
+    noteBkgColor: '#ffffff'
+    noteBorderColor: '#999999'
+    noteTextColor: '#000000'
+---
+sequenceDiagram
+  autonumber
+  actor U as Parent
+  participant W as Web App
+  participant R as :StoriesRoutes
+  participant A as :AuthMiddleware
+  participant V as :ValidateMiddleware
+  participant C as :StoriesController
+  participant ES as :StoriesEditorService
+  participant S as :StoriesService
+  participant SR as :StoryRules
+  participant DB as Database
+
+  Note over U,DB: Same pattern for PUT /stories/:id/checkpoints/:cpId (AI story checkpoints are locked: 422)
+  U->>+W: Edit page text, click Save
+  W->>+R: PUT /api/v1/stories/:id/pages/:pageId {contentText}
+  R->>+A: auth(req)
+  A-->>-R: next() (req.user)
+  R->>+V: validate(StoriesValidation.updatePage)
+  alt invalid body
+    V-->>W: 400 Validation failed (errors)
+    W-->>U: Show field errors
+  else valid
+    V-->>-R: next()
+    R->>+C: updatePage(req, res)
+    C->>+ES: updatePage(user, storyId, pageId, body)
+    ES->>+DB: BEGIN, SELECT stories FOR UPDATE (owner, not generating)
+    DB-->>-ES: story / null
+    alt not owner / story generating
+      ES-->>C: ApiError 404 / 409
+      C-->>W: 404 / 409 error
+      W-->>U: Show error
+    else ok
+      ES->>+S: tokenizeOrReject(text)
+      S-->>-ES: tokenized text (leftover real name -> 422)
+      ES->>+DB: UPDATE story_pages SET contentText, origin ai_edited, clear audio
+      DB-->>-ES: page
+      ES->>+S: assertNoBlockedKeywords(storyId, page)
+      S->>+DB: SELECT blocked keywords
+      DB-->>-S: keywords
+      S-->>-ES: ok / ApiError 422
+      alt blocked keyword
+        ES->>+DB: ROLLBACK
+        DB-->>-ES: rolled back
+        ES-->>C: ApiError 422
+        C-->>W: 422 Unsuitable words
+        W-->>U: Show error
+      else ok
+        ES->>+SR: storyStatusFromPages(pages)
+        SR-->>-ES: status
+        ES->>+DB: UPDATE stories SET status, COMMIT
+        DB-->>-ES: committed
+        ES-->>-C: story detail
+        C-->>-W: 200 updated story
+        deactivate R
+        W-->>-U: Show saved page
+      end
+    end
+  end

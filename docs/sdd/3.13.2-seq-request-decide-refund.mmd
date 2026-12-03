@@ -1,55 +1,102 @@
-%%{init: {"theme": "neutral", "themeVariables": {"fontFamily": "Arial"}}}%%
+---
+title: Sequence Diagram - Request And Decide Refund
+config:
+  theme: neutral
+  themeVariables:
+    background: '#ffffff'
+    noteBkgColor: '#ffffff'
+    noteBorderColor: '#999999'
+    noteTextColor: '#000000'
+---
 sequenceDiagram
   autonumber
   actor P as Parent
   actor A as Admin
   participant W as Web App
   participant C as :RefundRoutes
+  participant AM as :AuthMiddleware
+  participant V as :ValidateMiddleware
   participant S as :RefundsService
   participant E as :EarningLedger
   participant DB as Database
-  P->>W: Open My orders
+
+  Note over P,DB: 1. Parent requests a refund
+  P->>+W: Open My orders
   W->>+C: GET /api/v1/payments/orders
-  C->>S: listMyOrders(user)
-  S-->>C: items with refundable flag + deadline
-  C-->>-W: 200
-  P->>W: Request refund with reason
+  C->>+AM: auth, authorize(parent)
+  AM-->>-C: next() (req.user)
+  C->>+S: listMyOrders(user)
+  S->>+DB: SELECT orders + order_items + refund_requests, market.refund_window_days
+  DB-->>-S: orders
+  S-->>-C: items with refundable flag + deadline
+  C-->>-W: 200 orders
+  W-->>-P: Show orders
+  P->>+W: Request refund with reason
   W->>+C: POST /api/v1/payments/order-items/:itemId/refund {reason}
-  C->>+S: requestRefund(user, orderItemId, reason)
-  S->>DB: order paid, price > 0, within market.refund_window_days, no request yet
-  DB-->>S: refund state
-  alt not refundable / already requested
-    S-->>C: ApiError 422 / 409
-    C-->>W: error
-  else ok
-    S->>DB: INSERT refund_requests (pending)
-    S-->>C: RefundRequest
-    C-->>W: 201
+  C->>+AM: auth, authorize(parent)
+  AM-->>-C: next() (req.user)
+  C->>+V: validate(params.itemId, body.reason)
+  alt invalid body
+    V-->>W: 400 Validation failed (errors)
+    W-->>P: Show field errors
+  else valid
+    V-->>-C: next()
+    C->>+S: requestRefund(user, orderItemId, reason)
+    S->>+DB: SELECT order item (paid, price > 0, within market.refund_window_days, no request yet)
+    DB-->>-S: refund state
+    alt not refundable / already requested
+      S-->>C: ApiError 422 / 409
+      C-->>W: 422 / 409 error
+      W-->>P: Show error
+    else ok
+      S->>+DB: INSERT refund_requests (pending)
+      DB-->>-S: refund request
+      S-->>-C: refund request
+      C-->>-W: 201 refund request
+      W-->>-P: Request sent, waiting for Admin
+    end
+  end
+
+  Note over P,DB: 2. Admin decides (money is transferred back manually first)
+  A->>+W: Transfer money back manually, open refund
+  W->>+C: POST /api/v1/admin/refunds/:refundId/decision {approve, bankTransactionRef, note}
+  C->>+AM: auth, authorize(admin)
+  AM-->>-C: next() (req.user)
+  C->>+V: validate(params.refundId, body)
+  V-->>-C: next() (400 if invalid)
+  C->>+S: decideRefund(admin, refundId, body)
+  S->>+DB: BEGIN, SELECT refund_requests FOR UPDATE
+  DB-->>-S: refund
+  alt not pending
+    S-->>C: ApiError 409 (rollback)
+    C-->>W: 409 Already decided
+    W-->>A: Show error
+  else approve
+    S->>+DB: UPDATE order_items SET refunded
+    DB-->>-S: updated
+    alt listing item
+      S->>+DB: UPDATE entitlements SET revoked_at, remove from bookshelves, counters - 1
+      DB-->>-S: updated
+      S->>+E: moveEarning(earning_reversal)
+      E->>+DB: SELECT wallets FOR UPDATE, UPDATE wallets, INSERT wallet_ledger
+      DB-->>-E: ledger entry / balance too low
+      E-->>-S: ok / ApiError 422 seller already withdrew (rollback)
+    else plan item
+      S->>+DB: expire credit, UPDATE subscriptions SET cancelled, fall back to Free plan
+      DB-->>-S: updated
+    end
+    S->>+DB: refund approved, INSERT admin_audit_logs, COMMIT
+    DB-->>-S: committed
+    S-->>C: approved
+    C-->>W: 200 refund approved
+    W-->>A: Show result
+  else reject (note required)
+    S->>+DB: refund rejected with note, INSERT admin_audit_logs, COMMIT
+    DB-->>-S: committed
+    S-->>C: rejected
+    C-->>W: 200 refund rejected
+    W-->>A: Show result
   end
   deactivate S
   deactivate C
-  A->>W: Transfer money back manually, open refund
-  W->>+C: POST /api/v1/admin/refunds/:refundId/decision {approve, bankTransactionRef, note}
-  C->>+S: decideRefund(admin, refundId, body)
-  S->>DB: BEGIN, SELECT refund FOR UPDATE
-  alt not pending
-    S-->>C: ApiError 409
-  else approve
-    S->>DB: order_items SET refunded
-    alt listing item
-      S->>DB: UPDATE entitlements SET revoked_at, remove from bookshelves, counters - 1
-      S->>+E: moveEarning (earning_reversal)
-      E-->>-S: ok / 422 seller already withdrew
-    else plan item
-      S->>DB: expire credit, UPDATE subscriptions SET cancelled, fall back to Free plan
-    end
-    S->>DB: refund approved, INSERT admin_audit_logs
-    S-->>C: approved
-  else reject (note required)
-    S->>DB: refund rejected with note, INSERT admin_audit_logs
-    S-->>C: rejected
-  end
-  S->>DB: COMMIT
-  deactivate S
-  C-->>-W: 200 / error
-  W-->>A: Show result
+  deactivate W

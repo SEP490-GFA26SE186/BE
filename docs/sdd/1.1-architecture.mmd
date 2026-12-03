@@ -1,51 +1,54 @@
+---
+title: Architecture Diagram - StoryWeaver AI
+---
 %%{init: {"theme": "neutral", "themeVariables": {"fontFamily": "Arial"}}}%%
 flowchart LR
-  subgraph Clients
-    WEB[React 19 + Vite web app<br/>Parent / Seller, Kid Mode,<br/>Specialist, Admin portals]
+  subgraph CLIENT["Client side / Front-end"]
+    direction TB
+    WEB["Web App<br/>React 19 · Vite · Tailwind CSS<br/>hosted on Cloudflare Pages"]
+    MOB["Mobile App<br/>Expo · React Native"]
   end
-  PAGES[Cloudflare Pages<br/>static web hosting]
-  EDGE[Cloudflare Tunnel edge<br/>public API hostname]
-  subgraph Backend [Node.js 22 backend]
-    CFD[cloudflared<br/>tunnel connector]
-    CADDY[Caddy<br/>optional fallback profile]
-    API[REST API<br/>Express 5, Zod, Prisma 6<br/>/api/v1]
-    WK[Worker process<br/>BullMQ AI + narration workers,<br/>billing / earning / audit cron]
+  GATE["Cloudflare Tunnel<br/>HTTPS entry point"]
+  subgraph SERVER["Server side / Back-end (Docker Compose on Google Cloud VM)"]
+    direction TB
+    API["API Server - Node.js 22 · Express 5<br/>REST API /api/v1 · JWT · modular monolith"]
+    subgraph MODS["Core modules"]
+      direction LR
+      M1[Authentication]
+      M2[Children & Family]
+      M3[Story Creation]
+      M4[AI Generation]
+      M5[Kid Reading & EQ]
+      M6[Pedagogy Library]
+      M7[Story Selling]
+      M8[Subscription & Payment]
+      M9[Moderation]
+      M10[Administration]
+    end
+    WK["Background Worker<br/>Node.js · BullMQ, cron"]
+    AIS["AI Service<br/>Python · FastAPI, VieNeu-TTS"]
+    API --- MODS
+    WK -->|internal HTTP| AIS
   end
-  REDIS[(Redis<br/>BullMQ queues)]
-  DB[(PostgreSQL)]
-  subgraph AISvc [Python AI service - FastAPI, stateless]
-    STORY[/v1/story/generate/]
-    ANALYZE[/v1/story/analyze/]
-    TTS[/v1/tts/synthesize/]
-    IMG[/v1/images/portrait, scene/]
+  subgraph STORE["DB storage"]
+    direction TB
+    PG[(PostgreSQL 16)]
+    RD[(Redis 7 - BullMQ queue)]
   end
-  LLM[Claude<br/>claude_code provider via Claude Agent SDK<br/>alternatives: Anthropic API, Gemini API]
-  VN[VieNeu-TTS<br/>self-hosted]
-  CF[Cloudflare Workers AI<br/>FLUX.2 klein]
-  CLD[(Cloudinary<br/>authenticated assets)]
-  PAY[payOS<br/>VietQR collection]
-  MAIL[Email<br/>Brevo API / SMTP]
-  WEB -->|load web app| PAGES
-  WEB -->|HTTPS JSON, JWT| EDGE
-  EDGE --> CFD
-  CFD --> API
-  CADDY -.->|only if tunnel fails| API
-  WEB -->|signed media URLs| CLD
-  WEB -->|redirect to checkout| PAY
-  API --> DB
-  API -->|enqueue jobs| REDIS
-  REDIS --> WK
-  WK --> DB
-  WK -->|internal token| STORY
-  WK --> TTS
-  WK --> IMG
-  API -->|internal HTTP, sync| ANALYZE
-  STORY --> LLM
-  ANALYZE --> LLM
-  TTS --> VN
-  IMG --> CF
-  TTS --> CLD
-  IMG --> CLD
-  API -->|payment links, status| PAY
-  PAY -->|webhook| EDGE
-  API --> MAIL
+  subgraph THIRD["3rd-party services"]
+    direction LR
+    PAY[payOS - payment gateway]
+    MAIL[Brevo - email]
+    CLD[Cloudinary - media storage]
+    LLM[Claude - story writing]
+    IMG[Cloudflare Workers AI - illustrations]
+  end
+  WEB --> GATE
+  MOB --> GATE
+  GATE -.-> WEB
+  GATE --> SERVER
+  SERVER -.-> GATE
+  SERVER --> STORE
+  STORE -.-> SERVER
+  SERVER --> THIRD
+  THIRD -.-> SERVER
