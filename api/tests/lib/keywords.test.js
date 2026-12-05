@@ -12,6 +12,14 @@ test('containsPhrase: nguyen tieng, khong phan biet hoa thuong, giu dau, NFC (kh
   assert.equal(containsPhrase('Đa\u0301nh nhau', 'đánh nhau'), true, 'NFC: dau to hop');
 });
 
+test('keywordIssues: mot doan chua 2 tu khoa -> 2 muc cung path, theo thu tu danh sach tu khoa', () => {
+  const kws = [{ keyword: 'ngu', severity: 'warn' }, { keyword: 'đánh nhau', severity: 'block' }];
+  assert.deepEqual(keywordIssues([{ path: 'pages.p1', text: 'Đồ ngu, đừng đánh nhau!' }], kws), [
+    { path: 'pages.p1', keyword: 'ngu', severity: 'warn' },
+    { path: 'pages.p1', keyword: 'đánh nhau', severity: 'block' },
+  ]);
+});
+
 test('keywordIssues + blockedErrors: chi `block` thanh loi 422, `warn` giu lam canh bao', () => {
   const story = {
     pages: [{ id: 'p1', contentText: '{NV1} và bạn đánh nhau.' }, { id: 'p2', contentText: 'Đồ ngu!' }],

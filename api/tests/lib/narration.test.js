@@ -68,6 +68,11 @@ test('narrationSegments: thu tu doc trang -> diem dung sau no, bo doan trong, th
   assert.ok(segs.every((s) => !s.text.includes('{NV')));
 });
 
+test('narrationSegments: truyen chua co trang / diem dung (undefined) -> khong co doan nao, khong loi', () => {
+  assert.deepEqual(narrationSegments({ storyCharacters: chars }), []);
+  assert.deepEqual(narrationSegments({ storyCharacters: chars, pages: [], checkpoints: [] }), []);
+});
+
 test('fingerprintOf: doi chu, doi giong deu doi van tay; NFC + trim thi khong', () => {
   const base = fingerprintOf('Bìn vui.', VOICE);
   assert.match(base, /^[0-9a-f]{64}$/);

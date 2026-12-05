@@ -40,6 +40,17 @@ test('buildTrend: so cau cham moi tuan theo nang luc + muc cuoi tuan (tinh ca ca
   ]);
 });
 
+test('buildTrend: chua co cau tra loi -> mac dinh 8 tuan, moi nang luc 0 cau, muc null; tuan cuoi la tuan hien tai', () => {
+  const now = new Date('2026-10-18T10:00:00Z');
+  const trend = buildTrend([], skills, subSkills, S, { now });
+  assert.equal(trend.length, 8);
+  assert.equal(trend[0].weekStart, '2026-08-24');
+  assert.equal(trend[7].weekStart, vnWeekStart(now));
+  for (const w of trend) {
+    assert.deepEqual(w.competencies, { self_awareness: { items: 0, level: null }, self_management: { items: 0, level: null } });
+  }
+});
+
 const story = {
   title: 'Bin và Bà',
   storyCharacters: [{ token: '{NV1}', character: { name: 'Bin' } }],
@@ -104,6 +115,22 @@ test('buildConversation: parentPrompts theo truyen (bo trung, toi da 3) + reflec
       reflection: { question: 'Bin sẽ làm gì nếu là con?', answered: true },
     },
     { storyId: 's2', storyTitle: 'Truyện của mẹ', subSkillId: null, prompts: ['Bin nghĩ gì?'] },
+  ]);
+});
+
+test('buildConversation: chi co cau reflection -> van goi y (prompts rong); reflection trong chu -> bo qua truyen', () => {
+  const onlyReflection = {
+    id: 's4', title: 'Chỉ suy ngẫm', length: 'short', storyCharacters: story.storyCharacters,
+    checkpoints: [{ type: 'reflection', question: 'Nếu là {NV1}, con làm gì?', subSkillId: null, pageOrder: 6, templateVersion: null }],
+    answeredReflection: false,
+  };
+  const blankReflection = {
+    id: 's5', title: 'Trống', length: 'short', storyCharacters: [],
+    checkpoints: [{ type: 'reflection', question: '   ', subSkillId: null, pageOrder: 6, templateVersion: null }],
+    answeredReflection: false,
+  };
+  assert.deepEqual(buildConversation([onlyReflection, blankReflection]), [
+    { storyId: 's4', storyTitle: 'Chỉ suy ngẫm', subSkillId: null, prompts: [], reflection: { question: 'Nếu là Bin, con làm gì?', answered: false } },
   ]);
 });
 
