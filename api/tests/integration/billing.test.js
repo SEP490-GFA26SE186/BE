@@ -169,6 +169,27 @@ test('chu ky goi: goi thang het ky -> credit het han, ve Mien phi; goi nam giua 
   assert.equal(await balance(y.user.id), 20, 'thang moi: credit du het han, cap 20');
 });
 
+// Ngay 31 -> moc cap thang 2 la 30/11 (thang 11 khong co ngay 31). Truoc day moc nay bi tinh la "thang 0",
+// trung key cap luc mua -> khong cap ma van het han credit cu (CI do ngay 05/12/2026). Ngay co dinh, khong phu
+// thuoc ngay chay test.
+test('chu ky goi: goi nam mua ngay 31 -> thang sau van cap credit, moc ke tiep 31/12', { skip }, async () => {
+  const y = await parentWithFree();
+  const bought = new Date('2026-10-31T13:00:00Z');
+  await prisma.$transaction(async (tx) => {
+    const o = await tx.order.create({
+      data: { buyerId: y.user.id, subtotalVnd: 490000n, totalVnd: 490000n, payosOrderCode: BigInt(Date.now() + 11), items: { create: { itemType: 'plan', planId: plans.FAMILY_YEAR.id, unitPriceVnd: 490000n } } },
+    });
+    await store.fulfillOrder(tx, o.id, { now: bought });
+  });
+  await prisma.wallet.update({ where: { userId: y.user.id }, data: { creditBalance: 23 } });
+  const sub = await activeSub(y.user.id);
+  assert.equal(sub.nextCreditGrantAt.toISOString(), '2026-11-30T13:00:00.000Z');
+
+  await store.runBillingCycle(prisma, new Date('2026-12-05T13:00:00Z'));
+  assert.equal(await balance(y.user.id), 20, 'thang 2: credit du het han, cap 20');
+  assert.equal((await activeSub(y.user.id)).nextCreditGrantAt.toISOString(), '2026-12-31T13:00:00.000Z');
+});
+
 test('gia han: mua lai dung goi dang dung -> cong them thoi han vao ngay het han, khong tao ky moi, khong cap credit them', { skip }, async () => {
   const payos = fakePayos();
   setPayosClient(payos);

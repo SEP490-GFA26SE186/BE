@@ -37,22 +37,28 @@ export function newPeriod(plan, now = new Date()) {
 export function cycleAction(sub, plan, now = new Date()) {
   if (sub.status !== 'active' || now < sub.nextCreditGrantAt) return { action: 'none' };
   if (sub.nextCreditGrantAt < sub.periodEnd) {
-    const next = addMonths(sub.nextCreditGrantAt, 1);
+    const monthIndex = monthsBetween(sub.periodStart, sub.nextCreditGrantAt);
+    // Moc ke tiep tinh tu dau ky, khong cong don tu moc truoc: 31/10 -> 30/11 -> 31/12 (cong don se troi 30/12).
+    const next = addMonths(sub.periodStart, monthIndex + 1);
     return {
       action: 'grant',
       nextCreditGrantAt: next < sub.periodEnd ? next : sub.periodEnd,
-      monthIndex: monthsBetween(sub.periodStart, sub.nextCreditGrantAt),
+      monthIndex,
     };
   }
   return { action: plan.code === FREE_PLAN_CODE ? 'renew_free' : 'expire' };
 }
 
-/** So thang tron giua hai moc (de dat key cap credit tat dinh: thang 0, 1, 2...). */
+/**
+ * So thang tron giua hai moc (de dat key cap credit tat dinh: thang 0, 1, 2...). "Tron" theo addMonths:
+ * 31/10 -> 30/11 la 1 thang (thang 11 khong co ngay 31). So ngay thuan thi 30 < 31 -> 0 thang, trung key
+ * thang 0 -> cron bo qua lan cap thang 2 ma van het han credit cu.
+ */
 export function monthsBetween(from, to) {
   const a = new Date(from);
   const b = new Date(to);
   let n = (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + (b.getUTCMonth() - a.getUTCMonth());
-  if (b.getUTCDate() < a.getUTCDate()) n -= 1;
+  if (n > 0 && addMonths(a, n) > b) n -= 1;
   return Math.max(0, n);
 }
 

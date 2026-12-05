@@ -45,6 +45,38 @@ test('monthsBetween: so thang tron', () => {
   assert.equal(monthsBetween(d('2026-10-18'), d('2027-10-18')), 12);
 });
 
+test('monthsBetween: moc cuoi thang (addMonths kep ngay) van la tron thang', () => {
+  assert.equal(monthsBetween(d('2026-10-31T13:00:00Z'), d('2026-11-30T13:00:00Z')), 1);
+  assert.equal(monthsBetween(d('2026-01-31T13:00:00Z'), d('2026-02-28T13:00:00Z')), 1);
+  assert.equal(monthsBetween(d('2028-01-31T13:00:00Z'), d('2028-02-29T13:00:00Z')), 1);
+  assert.equal(monthsBetween(d('2028-01-31T13:00:00Z'), d('2028-02-28T13:00:00Z')), 0, 'nam nhuan: 28/02 chua du thang');
+  assert.equal(monthsBetween(d('2026-10-31T13:00:00Z'), d('2026-12-31T13:00:00Z')), 2);
+  assert.equal(monthsBetween(d('2026-10-31T13:00:00Z'), d('2026-12-30T13:00:00Z')), 1);
+});
+
+test('cycleAction: goi nam mua ngay 31 -> moi thang mot lan cap, chi so thang khong trung, moc khong troi', () => {
+  const start = d('2026-10-31T13:00:00Z');
+  let sub = { status: 'active', ...newPeriod(year, start) };
+  const grants = [];
+  for (let i = 0; i < 11; i += 1) {
+    const step = cycleAction(sub, year, sub.nextCreditGrantAt);
+    assert.equal(step.action, 'grant');
+    grants.push([step.monthIndex, sub.nextCreditGrantAt.toISOString().slice(0, 10)]);
+    sub = { ...sub, nextCreditGrantAt: step.nextCreditGrantAt };
+  }
+  assert.deepEqual(grants.slice(0, 5), [[1, '2026-11-30'], [2, '2026-12-31'], [3, '2027-01-31'], [4, '2027-02-28'], [5, '2027-03-31']]);
+  assert.deepEqual(grants.map(([m]) => m), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+  assert.equal(sub.nextCreditGrantAt.toISOString(), sub.periodEnd.toISOString(), 'thang 12 -> het ky');
+  assert.equal(cycleAction(sub, year, sub.periodEnd).action, 'expire');
+});
+
+test('cycleAction: moc da troi tu ban cu (30/12 thay vi 31/12) -> tu ve dung moc, khong lui', () => {
+  const sub = { status: 'active', ...newPeriod(year, d('2026-10-31T13:00:00Z')), nextCreditGrantAt: d('2026-12-30T13:00:00Z') };
+  const step = cycleAction(sub, year, sub.nextCreditGrantAt);
+  assert.equal(step.monthIndex, 1);
+  assert.equal(step.nextCreditGrantAt.toISOString(), '2026-12-31T13:00:00.000Z');
+});
+
 test('payOS: orderCode so nguyen an toan; noi dung <= 9 ky tu (tai khoan khong lien ket payOS)', () => {
   const code = newOrderCode(1792233434123, 0.5);
   assert.ok(Number.isSafeInteger(code) && code > 0);
