@@ -1,0 +1,164 @@
+---
+title: Sequence Diagram - Moderate A Story Submission
+config:
+  theme: neutral
+  themeVariables:
+    background: '#ffffff'
+    noteBkgColor: '#ffffff'
+    noteBorderColor: '#999999'
+    noteTextColor: '#000000'
+---
+sequenceDiagram
+  autonumber
+  actor SP as Specialist
+  participant W as Web App
+  participant R as :ModerationRoutes
+  participant A as :AuthMiddleware
+  participant V as :ValidateMiddleware
+  participant C as :PublishingController
+  participant PS as :PublishingService
+  participant PR as :PublishRules
+  participant NST as :StoriesNarrationStore
+  participant MS as :MonitoringService
+  participant DB as Database
+
+  Note over SP,DB: 1. Open queue and claim a submission
+  SP->>+W: Open moderation queue
+  W->>+R: GET /api/v1/moderation/submissions
+  R->>+A: auth, authorize(specialist, admin)
+  A-->>-R: next() (req.user)
+  R->>+C: getQueue(req, res)
+  C->>+PS: getQueue(moderator)
+  PS->>+DB: SELECT undecided moderation_reviews + listing, seller, page count
+  DB-->>-PS: reviews
+  PS-->>-C: queue
+  C-->>-W: 200 queue
+  deactivate R
+  W-->>-SP: Show queue
+  SP->>+W: Click Review on a submission
+  W->>+R: POST /api/v1/moderation/submissions/:reviewId/claim
+  R->>+A: auth, authorize(specialist, admin)
+  A-->>-R: next() (req.user)
+  R->>+V: validate(PublishingValidation.review)
+  alt invalid request
+    V-->>W: 400 Validation failed (errors)
+    W-->>SP: Show error
+  else valid
+    V-->>-R: next()
+    R->>+C: claimReview(req, res)
+    C->>+PS: claimReview(moderator, reviewId)
+    PS->>+DB: BEGIN, SELECT moderation_reviews FOR UPDATE
+    DB-->>-PS: review
+    PS->>+PR: claimedByOther(review, moderatorId, now)
+    PR-->>-PS: true / false
+    alt already decided / claimed by another specialist
+      PS-->>C: ApiError 409 (rollback)
+      C-->>W: 409 Already decided / being reviewed
+      W-->>SP: Show error
+    else free
+      PS->>+NST: loadReadiness(publishedStoryId)
+      NST->>+DB: SELECT story reviewedAt, narration_clips status
+      DB-->>-NST: readiness rows
+      NST-->>-PS: reviewed, narration progress
+      alt narration still generating or failed
+        PS-->>C: ApiError 409 (rollback)
+        C-->>W: 409 Narration not ready
+        W-->>SP: Show error
+      else ready
+        PS->>+DB: UPDATE moderation_reviews SET moderatorId, claimExpiresAt = now + 30 min
+        DB-->>-PS: review
+        PS->>+DB: UPDATE listings SET in_review (if submitted), COMMIT
+        DB-->>-PS: committed
+        PS->>+DB: SELECT published story detail, page views
+        DB-->>-PS: story, page views
+        PS->>+PR: reviewProgress(pageIds, viewedIds)
+        PR-->>-PS: viewed / total
+        PS-->>-C: review detail + progress
+        C-->>-W: 200 review detail + progress
+        deactivate R
+        W-->>-SP: Show story to review
+      end
+    end
+  end
+
+  Note over SP,DB: 2. Read every page
+  loop each page
+    SP->>+W: Open page (optional comment)
+    W->>+R: POST /api/v1/moderation/submissions/:reviewId/pages/:pageId/view {comment?}
+    R->>+A: auth, authorize(specialist, admin)
+    A-->>-R: next() (req.user)
+    R->>+V: validate(PublishingValidation.viewPage)
+    V-->>-R: next() (400 if invalid)
+    R->>+C: viewPage(req, res)
+    C->>+PS: viewPage(moderator, reviewId, pageId, body)
+    PS->>+DB: SELECT review (claim), page of published story
+    DB-->>-PS: review, page / null
+    alt claim expired / not the claimer / page not in story
+      PS-->>C: ApiError 409 / 404
+      C-->>W: error
+      W-->>SP: Show error
+    else ok
+      PS->>+DB: UPSERT review_page_views (viewedAt, comment)
+      DB-->>-PS: page view
+      PS-->>-C: updated progress
+      C-->>-W: 200 updated progress
+      deactivate R
+      W-->>-SP: Show progress
+    end
+  end
+
+  Note over SP,DB: 3. Decide
+  SP->>+W: Choose decision (+ comment, issue strike?)
+  W->>+R: POST /api/v1/moderation/submissions/:reviewId/decision {decision, comment?, issueStrike?}
+  R->>+A: auth, authorize(specialist, admin)
+  A-->>-R: next() (req.user)
+  R->>+V: validate(PublishingValidation.decide)
+  V-->>-R: next() (400 if invalid)
+  R->>+C: decide(req, res)
+  C->>+PS: decide(moderator, reviewId, body)
+  PS->>+DB: BEGIN, SELECT moderation_reviews FOR UPDATE (check claim)
+  DB-->>-PS: review
+  PS->>+DB: SELECT pages of published story, page views
+  DB-->>-PS: pages, views
+  PS->>+PR: reviewProgress(pageIds, viewedIds)
+  PR-->>-PS: viewed / total
+  alt decision not allowed for this review type
+    PS-->>C: ApiError 422
+    C-->>W: 422 Invalid decision
+    W-->>SP: Show error
+  else approved but pages not all viewed / narration not ready
+    PS-->>C: ApiError 422 / 409
+    C-->>W: 422 View all pages first / 409 narration
+    W-->>SP: Show error
+  else not approved and no comment
+    PS-->>C: ApiError 422
+    C-->>W: 422 Comment is required
+    W-->>SP: Show error
+  else valid
+    PS->>+DB: UPDATE moderation_reviews SET decision, comment, decidedAt
+    DB-->>-PS: review
+    PS->>+DB: UPDATE listings SET status (approved = published, changes_requested, rejected, taken_down = archived)
+    DB-->>-PS: listing
+    opt approved submission of a new version
+      PS->>+DB: move entitlements, product_reviews, bookshelf items, counters to new listing, old listing archived
+      DB-->>-PS: moved
+    end
+    opt follow-up review (report / random audit)
+      PS->>+MS: closeOpenReports(tx, moderatorId, listingId, decision)
+      MS->>+DB: UPDATE content_reports SET resolved / dismissed
+      DB-->>-MS: count
+      MS-->>-PS: done
+    end
+    opt taken_down, or rejected with issueStrike
+      PS->>+MS: issueStrikeTx(tx, moderatorId, seller)
+      MS->>+DB: INSERT creator_strikes, suspend seller at strike limit
+      DB-->>-MS: strike
+      MS-->>-PS: strike
+    end
+    PS->>+DB: COMMIT
+    DB-->>-PS: committed
+    PS-->>-C: decision
+    C-->>-W: 200 decision saved
+    deactivate R
+    W-->>-SP: Back to queue
+  end

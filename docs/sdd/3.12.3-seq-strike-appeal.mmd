@@ -1,49 +1,93 @@
-%%{init: {"theme": "neutral", "themeVariables": {"fontFamily": "Arial"}}}%%
+---
+title: Sequence Diagram - Strike Appeal
+config:
+  theme: neutral
+  themeVariables:
+    background: '#ffffff'
+    noteBkgColor: '#ffffff'
+    noteBorderColor: '#999999'
+    noteTextColor: '#000000'
+---
 sequenceDiagram
   autonumber
   actor S as Seller
   actor A as Admin
   participant W as Web App
   participant C as :MonitoringRoutes
+  participant AM as :AuthMiddleware
+  participant V as :ValidateMiddleware
   participant M as :MonitoringService
   participant R as :MonitoringRules
   participant DB as Database
-  S->>W: Open My strikes, write appeal reason
+
+  Note over S,DB: 1. Seller appeals a strike
+  S->>+W: Open My strikes, write appeal reason
   W->>+C: POST /api/v1/sellers/me/strikes/:strikeId/appeal {reason}
-  C->>+M: appealStrike(user, strikeId, reason)
-  M->>DB: SELECT creator_strikes + appeal
-  DB-->>M: CreatorStrike
-  M->>R: isStrikeActive(strike, now)
-  R-->>M: true / false
-  alt not own strike / not active / already appealed
-    M-->>C: ApiError 404 / 422 / 409
-  else ok
-    M->>DB: INSERT strike_appeals (pending)
-    M-->>C: {appealId, status}
-  end
-  deactivate M
-  C-->>-W: 201 / error
-  A->>W: Open appeals, approve or reject
-  W->>+C: POST /api/v1/admin/appeals/:appealId/decision {approve, note}
-  C->>+M: decideAppeal(admin, appealId, body)
-  M->>DB: BEGIN, SELECT strike_appeals FOR UPDATE
-  alt admin issued this strike
-    M-->>C: ApiError 403 cannot decide own strike
-  else reject without note
-    M-->>C: ApiError 422 note required
-  else reject
-    M->>DB: appeal rejected with note, INSERT admin_audit_logs
-    M-->>C: rejected
-  else approve
-    M->>DB: appeal approved, strike revoked_at = now
-    M->>DB: COUNT active strikes
-    opt active strikes < moderation.strike_limit
-      M->>DB: seller_profiles suspended -> approved
+  C->>+AM: auth, authorize(parent)
+  AM-->>-C: next() (req.user)
+  C->>+V: validate(params.strikeId, body.reason min 20)
+  alt invalid body
+    V-->>W: 400 Validation failed (errors)
+    W-->>S: Show field errors
+  else valid
+    V-->>-C: next()
+    C->>+M: appealStrike(user, strikeId, reason)
+    M->>+DB: SELECT creator_strikes + appeal
+    DB-->>-M: strike / null
+    M->>+R: isStrikeActive(strike, now)
+    R-->>-M: true / false
+    alt not own strike / not active / already appealed
+      M-->>C: ApiError 404 / 422 / 409
+      C-->>W: 404 / 422 / 409 error
+      W-->>S: Show error
+    else ok
+      M->>+DB: INSERT strike_appeals (pending)
+      DB-->>-M: appeal
+      M-->>-C: {appealId, status}
+      C-->>-W: 201 appeal (pending)
+      W-->>-S: Appeal sent
     end
-    M->>DB: INSERT admin_audit_logs
-    M-->>C: {strikeRevoked, sellerReinstated}
   end
-  M->>DB: COMMIT
+
+  Note over S,DB: 2. Admin decides the appeal
+  A->>+W: Open appeals, approve or reject
+  W->>+C: POST /api/v1/admin/appeals/:appealId/decision {approve, note}
+  C->>+AM: auth, authorize(admin)
+  AM-->>-C: next() (req.user)
+  C->>+V: validate(params.appealId, body)
+  V-->>-C: next() (400 if invalid)
+  C->>+M: decideAppeal(admin, appealId, body)
+  M->>+DB: BEGIN, SELECT strike_appeals + strike FOR UPDATE
+  DB-->>-M: appeal, strike
+  alt admin issued this strike
+    M-->>C: ApiError 403 (rollback)
+    C-->>W: 403 Cannot decide own strike
+    W-->>A: Show error
+  else reject without note
+    M-->>C: ApiError 422 (rollback)
+    C-->>W: 422 Note is required
+    W-->>A: Show error
+  else reject
+    M->>+DB: appeal rejected with note, INSERT admin_audit_logs, COMMIT
+    DB-->>-M: committed
+    M-->>C: rejected
+    C-->>W: 200 appeal rejected
+    W-->>A: Show result
+  else approve
+    M->>+DB: appeal approved, strike revoked_at = now
+    DB-->>-M: updated
+    M->>+DB: COUNT active strikes
+    DB-->>-M: count
+    opt active strikes < moderation.strike_limit
+      M->>+DB: seller_profiles suspended -> approved
+      DB-->>-M: updated
+    end
+    M->>+DB: INSERT admin_audit_logs, COMMIT
+    DB-->>-M: committed
+    M-->>C: {strikeRevoked, sellerReinstated}
+    C-->>W: 200 appeal approved
+    W-->>A: Show result
+  end
   deactivate M
-  C-->>-W: response
-  W-->>A: Show result
+  deactivate C
+  deactivate W

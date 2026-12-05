@@ -1,0 +1,86 @@
+---
+title: Sequence Diagram - Analyze A Family Story
+config:
+  theme: neutral
+  themeVariables:
+    background: '#ffffff'
+    noteBkgColor: '#ffffff'
+    noteBorderColor: '#999999'
+    noteTextColor: '#000000'
+---
+sequenceDiagram
+  autonumber
+  actor U as Parent
+  participant W as Web App
+  participant R as :StoriesRoutes
+  participant A as :AuthMiddleware
+  participant V as :ValidateMiddleware
+  participant C as :StoriesController
+  participant AS as :StoriesAnalysisService
+  participant FS as :StoriesFamilyStore
+  participant SR as :StoryRules
+  participant AI as :AiClient
+  participant DB as Database
+  participant AIS as AI Service
+
+  U->>+W: Tell what happened at home, pick characters
+  W->>+R: POST /api/v1/stories/analyze {situation, characters, length}
+  R->>+A: auth, authorize(parent)
+  A-->>-R: next() (req.user)
+  R->>+V: validate(StoriesValidation.analyzeStory)
+  alt invalid body
+    V-->>W: 400 Validation failed (errors)
+    W-->>U: Show field errors
+  else valid
+    V-->>-R: next()
+    R->>+C: analyzeStory(req, res)
+    C->>+AS: analyzeStory(user, body)
+    AS->>+DB: SELECT users.aiBlockedUntil
+    DB-->>-AS: aiBlockedUntil
+    alt AI blocked
+      AS-->>C: ApiError 403
+      C-->>W: 403 AI writing is temporarily locked
+      W-->>U: Show error
+    else allowed
+      AS->>+SR: tokenizeNames(situation)
+      SR-->>-AS: tokenized text (real names -> {NV1})
+      AS->>+DB: SELECT blocked keywords, COUNT today's analyses
+      DB-->>-AS: keywords, count
+      alt blocked keyword
+        AS-->>C: ApiError 422
+        C-->>W: 422 Story contains unsuitable words
+        W-->>U: Show error
+      else daily limit reached
+        AS-->>C: ApiError 429
+        C-->>W: 429 No analyses left today
+        W-->>U: Show error
+      else ok
+        AS->>+FS: loadMainChild, loadUsableCatalog, loadChildSubSkillLevels
+        FS->>+DB: SELECT child, sub-skills with usable questions, child levels
+        DB-->>-FS: rows
+        FS-->>-AS: child, catalog, levels (no usable sub-skill -> 422)
+        AS->>+DB: INSERT ai_requests (story_analysis, processing, 0 credit)
+        DB-->>-AS: aiRequest
+        AS->>+AI: callAi(story_analysis, payload)
+        AI->>+AIS: POST /v1/story/analyze
+        AIS-->>-AI: moment summary / seed event + 1-2 sub-skill codes
+        AI-->>-AS: analysis result / error
+        alt AI error or invalid output
+          AS->>+DB: UPDATE ai_requests SET failed
+          DB-->>-AS: updated
+          AS-->>C: ApiError 502
+          C-->>W: 502 Could not analyze, try again
+          W-->>U: Show error
+        else success
+          AS->>+DB: UPDATE ai_requests SET succeeded
+          DB-->>-AS: updated
+          AS->>+SR: signAnalysisToken(result, 2h)
+          SR-->>-AS: analysisToken
+          AS-->>-C: summary + sub-skills + analysisToken
+          C-->>-W: 200 analysis result
+          deactivate R
+          W-->>-U: Show suggested lesson for confirmation
+        end
+      end
+    end
+  end

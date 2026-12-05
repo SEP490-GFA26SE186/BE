@@ -1,149 +1,178 @@
 ---
 title: Use Case Diagram - StoryWeaver AI
 ---
-%%{init: {"flowchart": {"curve": "linear", "nodeSpacing": 22, "rankSpacing": 70}, "themeVariables": {"fontFamily": "Arial", "fontSize": "15px", "lineColor": "#555555"}}}%%
+%%{init: {"flowchart": {"curve": "linear"}, "themeVariables": {"fontFamily": "Arial"}}}%%
 flowchart LR
   User(("User")):::actor
   Parent(("Parent")):::actor
-  Child(("Child")):::actor
+  Seller(("Seller")):::actor
   subgraph SYS["StoryWeaver AI - AI-Powered Interactive Storytelling & EQ Education Platform"]
     direction TB
-    UC01(["Log in / Log out"])
-    UC02(["Reset forgotten password"])
-    UC03(["Register account"])
-    UC04(["Verify email"])
-    UC05(["Change password"])
-    UC06(["Browse marketplace"])
-    UC07(["Manage child profiles"])
-    UC08(["Manage family characters"])
-    UC09(["Generate character portrait"])
-    UC10(["Set / change Kid exit PIN"])
-    UC11(["Analyze family narrative"])
-    UC12(["Create story"])
-    UC13(["Write story with AI"])
-    UC14(["Edit story"])
-    UC15(["Generate AI illustrations"])
-    UC16(["Choose story cover"])
-    UC17(["Review story"])
-    UC18(["Retry narration"])
-    UC19(["Delete story"])
-    UC20(["Manage bookshelf"])
-    UC21(["View EQ report"])
-    UC22(["View child overview & reading time"])
-    UC23(["Buy / claim story"])
-    UC24(["Subscribe / upgrade plan"])
-    UC25(["View payment history"])
-    UC26(["View credit history"])
-    UC27(["Request refund"])
-    UC28(["Rate and review story"])
-    UC29(["Report content"])
-    UC30(["Apply to become seller"])
-    UC31(["Enter Kid Mode"])
-    UC32(["Exit Kid Mode"])
-    UC33(["Read story"])
-    UC34(["Answer checkpoint"])
-    UC35(["Manage accounts"])
-    UC36(["Manage plans"])
-    UC37(["Configure platform settings"])
-    UC38(["Decide refund"])
-    UC39(["Process withdrawal"])
-    UC40(["Decide strike appeal"])
-    UC41(["View finance reports"])
-    UC42(["View audit logs"])
-    UC43(["Adjust sub-skills"])
-    UC44(["Manage model stories"])
-    UC45(["Manage question templates"])
-    UC46(["Review generated checkpoints"])
-    UC47(["Configure EQ report settings"])
-    UC48(["Manage blocked keywords"])
-    UC49(["Review seller application"])
-    UC50(["Moderate submission"])
-    UC51(["Handle content reports"])
-    UC52(["Suspend listing"])
-    UC53(["Issue strike"])
-    UC54(["Perform random audit"])
-    UC55(["Hide review"])
-    UC56(["Block AI usage"])
-    UC57(["Submit story for sale"])
-    UC58(["Submit new listing version"])
-    UC59(["View my listings"])
-    UC60(["Reply to review"])
-    UC61(["Manage earnings and bank account"])
-    UC62(["Request / cancel withdrawal"])
-    UC63(["Appeal strike"])
-    UC64(["Update seller profile"])
+    uc1(["Log in / Log out"]):::parent
+    uc2(["Reset forgotten password"]):::parent
+    uc3(["Register account"])
+    uc4(["Verify email"])
+    uc5(["Change password"])
+    uc6(["Set / change Kid exit PIN"])
+    uc7(["Manage account"]):::parent
+    uc8(["Manage child profiles"])
+    uc9(["Manage family characters"])
+    uc10(["Generate character portrait"])
+    uc11(["Manage family"]):::parent
+    uc12(["Analyze family narrative"])
+    uc13(["Create story"])
+    uc14(["Write story with AI"])
+    uc15(["Edit story"])
+    uc16(["Generate AI illustrations"])
+    uc17(["Choose story cover"])
+    uc18(["Review story"])
+    uc19(["Retry narration"])
+    uc20(["Delete story"])
+    uc21(["Manage story"]):::parent
+    uc22(["Manage bookshelf"])
+    uc23(["View EQ report"])
+    uc24(["View child overview & reading time"])
+    uc25(["Follow child progress"]):::parent
+    uc26(["Enter Kid Mode"])
+    uc27(["Exit Kid Mode"])
+    uc28(["Use Kid Mode"]):::parent
+    uc29(["Subscribe / upgrade plan"])
+    uc30(["Buy / claim story"])
+    uc31(["View payment history"])
+    uc32(["View credit history"])
+    uc33(["Request refund"])
+    uc34(["Manage payments"]):::parent
+    uc35(["Browse marketplace"])
+    uc36(["Rate and review story"])
+    uc37(["Report content"])
+    uc38(["Apply to become seller"])
+    uc39(["Use marketplace"]):::parent
+    uc40(["Submit story for sale"])
+    uc41(["Submit new listing version"])
+    uc42(["View my listings"])
+    uc43(["Reply to review"])
+    uc44(["Manage listings"]):::parent
+    uc45(["Manage earnings and bank account"])
+    uc46(["Request / cancel withdrawal"])
+    uc47(["Manage earnings"]):::parent
+    uc48(["Update seller profile"])
+    uc49(["Appeal strike"])
+    uc50(["Manage seller account"]):::parent
+    uc51(["Manage accounts"])
+    uc52(["Manage plans"])
+    uc53(["Configure platform settings"])
+    uc54(["View audit logs"])
+    uc55(["Manage platform"]):::parent
+    uc56(["Decide refund"])
+    uc57(["Process withdrawal"])
+    uc58(["View finance reports"])
+    uc59(["Manage finance"]):::parent
+    uc60(["Decide strike appeal"]):::parent
+    uc61(["Adjust sub-skills"])
+    uc62(["Manage model stories"])
+    uc63(["Manage question templates"])
+    uc64(["Review generated checkpoints"])
+    uc65(["Configure EQ report settings"])
+    uc66(["Manage blocked keywords"])
+    uc67(["Manage pedagogy library"]):::parent
+    uc68(["Review seller application"])
+    uc69(["Moderate submission"])
+    uc70(["Perform random audit"])
+    uc71(["Hide review"])
+    uc72(["Moderate content"]):::parent
+    uc73(["Handle content reports"])
+    uc74(["Suspend listing"])
+    uc75(["Issue strike"])
+    uc76(["Block AI usage"])
+    uc77(["Handle violations"]):::parent
+    uc78(["Read story"]):::parent
+    uc79(["Answer checkpoint"]):::parent
   end
   Admin(("Admin")):::actor
   Specialist(("Specialist")):::actor
-  Seller(("Seller")):::actor
-  User --- UC01
-  User --- UC02
-  Parent --- UC03
-  Parent --- UC04
-  Parent --- UC05
-  Parent --- UC06
-  Parent --- UC07
-  Parent --- UC08
-  Parent --- UC09
-  Parent --- UC10
-  Parent --- UC11
-  Parent --- UC12
-  Parent --- UC13
-  Parent --- UC14
-  Parent --- UC15
-  Parent --- UC16
-  Parent --- UC17
-  Parent --- UC18
-  Parent --- UC19
-  Parent --- UC20
-  Parent --- UC21
-  Parent --- UC22
-  Parent --- UC23
-  Parent --- UC24
-  Parent --- UC25
-  Parent --- UC26
-  Parent --- UC27
-  Parent --- UC28
-  Parent --- UC29
-  Parent --- UC30
-  Parent --- UC31
-  Parent --- UC32
-  Child --- UC33
-  Child --- UC34
-  UC35 --- Admin
-  UC36 --- Admin
-  UC37 --- Admin
-  UC38 --- Admin
-  UC39 --- Admin
-  UC40 --- Admin
-  UC41 --- Admin
-  UC42 --- Admin
-  UC43 --- Specialist
-  UC44 --- Specialist
-  UC45 --- Specialist
-  UC46 --- Specialist
-  UC47 --- Specialist
-  UC48 --- Specialist
-  UC49 --- Specialist
-  UC50 --- Specialist
-  UC51 --- Specialist
-  UC52 --- Specialist
-  UC53 --- Specialist
-  UC54 --- Specialist
-  UC55 --- Specialist
-  UC56 --- Specialist
-  UC57 --- Seller
-  UC58 --- Seller
-  UC59 --- Seller
-  UC60 --- Seller
-  UC61 --- Seller
-  UC62 --- Seller
-  UC63 --- Seller
-  UC64 --- Seller
-  Parent -.->|"is a"| User
-  Specialist -.->|"is a"| User
-  Admin -.->|"is a"| User
-  Seller -.->|"is a"| Parent
-  classDef default fill:#FFFFFF,stroke:#333333,color:#111111
-  classDef actor fill:#FFE0A3,stroke:#333333,stroke-width:2px,color:#111111
-  style SYS fill:#FFFFFF,stroke:#333333,color:#111111
+  Child(("Child")):::actor
+  User --- uc1
+  User --- uc2
+  Parent --- uc7
+  uc7 --- uc3
+  uc7 --- uc4
+  uc7 --- uc5
+  uc7 --- uc6
+  Parent --- uc11
+  uc11 --- uc8
+  uc11 --- uc9
+  uc11 --- uc10
+  Parent --- uc21
+  uc21 --- uc12
+  uc21 --- uc13
+  uc21 --- uc14
+  uc21 --- uc15
+  uc21 --- uc16
+  uc21 --- uc17
+  uc21 --- uc18
+  uc21 --- uc19
+  uc21 --- uc20
+  Parent --- uc25
+  uc25 --- uc22
+  uc25 --- uc23
+  uc25 --- uc24
+  Parent --- uc28
+  uc28 --- uc26
+  uc28 --- uc27
+  Parent --- uc34
+  uc34 --- uc29
+  uc34 --- uc30
+  uc34 --- uc31
+  uc34 --- uc32
+  uc34 --- uc33
+  Parent --- uc39
+  uc39 --- uc35
+  uc39 --- uc36
+  uc39 --- uc37
+  uc39 --- uc38
+  Seller --- uc44
+  uc44 --- uc40
+  uc44 --- uc41
+  uc44 --- uc42
+  uc44 --- uc43
+  Seller --- uc47
+  uc47 --- uc45
+  uc47 --- uc46
+  Seller --- uc50
+  uc50 --- uc48
+  uc50 --- uc49
+  Admin --- uc55
+  uc55 --- uc51
+  uc55 --- uc52
+  uc55 --- uc53
+  uc55 --- uc54
+  Admin --- uc59
+  uc59 --- uc56
+  uc59 --- uc57
+  uc59 --- uc58
+  Admin --- uc60
+  Specialist --- uc67
+  uc67 --- uc61
+  uc67 --- uc62
+  uc67 --- uc63
+  uc67 --- uc64
+  uc67 --- uc65
+  uc67 --- uc66
+  Specialist --- uc72
+  uc72 --- uc68
+  uc72 --- uc69
+  uc72 --- uc70
+  uc72 --- uc71
+  Specialist --- uc77
+  uc77 --- uc73
+  uc77 --- uc74
+  uc77 --- uc75
+  uc77 --- uc76
+  Child --- uc78
+  Child --- uc79
+  Parent -.->|generalization| User
+  Seller -.->|generalization| Parent
+  Admin -.->|generalization| User
+  Specialist -.->|generalization| User
+  classDef actor fill:#fff,stroke:#000
+  classDef parent font-weight:bold

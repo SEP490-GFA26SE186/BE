@@ -1,0 +1,99 @@
+---
+title: Sequence Diagram - Verify Email
+config:
+  theme: neutral
+  themeVariables:
+    background: '#ffffff'
+    noteBkgColor: '#ffffff'
+    noteBorderColor: '#999999'
+    noteTextColor: '#000000'
+---
+sequenceDiagram
+  autonumber
+  actor U as Parent
+  participant W as Web App
+  participant R as :AuthRoutes
+  participant A as :AuthMiddleware
+  participant V as :ValidateMiddleware
+  participant C as :AuthController
+  participant S as :AuthService
+  participant T as :TokenService
+  participant E as :EmailService
+  participant DB as Database
+  participant M as Brevo / SMTP
+
+  Note over U,M: 1. Resend verification code (optional)
+  U->>+W: Click Resend code
+  W->>+R: POST /api/v1/auth/send-verification-email (Bearer token)
+  R->>+A: auth(req)
+  A->>+DB: jwt.verify, SELECT user by sub
+  DB-->>-A: user / null
+  alt token missing / invalid / user deactivated
+    A-->>W: 401 Unauthorized
+    W-->>U: Back to login
+  else authenticated
+    A-->>-R: next() (req.user)
+    R->>+C: sendVerificationEmail(req, res)
+    C->>+S: sendVerificationEmail(userId)
+    S->>+DB: SELECT user
+    DB-->>-S: user
+    alt email already verified
+      S-->>C: ApiError 400
+      C-->>W: 400 Email already verified
+      W-->>U: Show message
+    else not verified
+      S->>+T: generateEmailVerificationToken(userId, cooldown 60s)
+      T->>+DB: lock user row, SELECT latest email_verify code
+      DB-->>-T: latest code / null
+      alt latest code less than 60s old
+        T-->>C: ApiError 429 (retryAfterSeconds)
+        C-->>W: 429 Please wait before resending
+        W-->>U: Show countdown
+      else allowed
+        T->>+DB: invalidate old codes, INSERT auth_tokens (email_verify, 24h), COMMIT
+        DB-->>-T: committed
+        T-->>-S: raw code
+        S->>+E: sendVerificationEmail(email, code, name)
+        E->>+M: POST /v3/smtp/email
+        M-->>-E: 201 messageId
+        E-->>-S: sent
+        S-->>-C: retryAfterSeconds 60
+        C-->>-W: 200 Code sent (retryAfterSeconds 60)
+        deactivate R
+        W-->>-U: Code sent, check your inbox
+      end
+    end
+  end
+
+  Note over U,M: 2. Verify email with code
+  U->>+W: Paste code from email, click Verify
+  W->>+R: POST /api/v1/auth/verify-email {token} (Bearer token)
+  R->>+A: auth(req)
+  A->>+DB: jwt.verify, SELECT user by sub
+  DB-->>-A: user
+  A-->>-R: next() (req.user)
+  R->>+V: validate(AuthValidation.verifyEmail)
+  alt invalid body
+    V-->>W: 400 Validation failed (errors)
+    W-->>U: Show field errors
+  else valid
+    V-->>-R: next()
+    R->>+C: verifyEmail(req, res)
+    C->>+S: verifyEmail(token, userId)
+    S->>+T: verifyEmailToken(token, userId)
+    T->>+DB: SELECT auth_tokens by SHA-256 hash
+    DB-->>-T: authToken / null
+    alt not found / wrong type / another user's code / used / expired
+      T-->>C: ApiError 400
+      C-->>W: 400 Invalid, used or expired code
+      W-->>U: Show error
+    else valid
+      T->>+DB: BEGIN, consume code, UPDATE users SET emailVerifiedAt, COMMIT
+      DB-->>-T: verified user
+      T-->>-S: verified user
+      S-->>-C: message + user
+      C-->>-W: 200 Email verified
+      deactivate R
+      W-->>-U: Show verified status
+    end
+  end
