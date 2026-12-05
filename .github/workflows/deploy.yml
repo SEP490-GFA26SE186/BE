@@ -1,0 +1,102 @@
+name: Deploy
+
+# CD cho BE (api, worker, ai): CI chay xong va PASS tren nhanh main -> SSH vao VM `storyweaver` va lam
+# dung cac buoc o DEPLOY-UPDATE.md muc 4.4: pull dung commit vua qua CI, backup DB neu co migration moi,
+# build lai container, `prisma migrate deploy`, roi kiem tra /health.
+# Chay tay: tab Actions -> Deploy -> Run workflow (deploy commit moi nhat cua main).
+#
+# Can tao truoc (Settings -> Secrets and variables -> Actions -> Secrets):
+#   SSH_HOST         34.143.184.248
+#   SSH_USER         user Linux so huu ~/storyweaver tren VM (vd. nv111103)
+#   SSH_PRIVATE_KEY  private key RIENG cho deploy (public key da them vao VM)
+#   SSH_KNOWN_HOSTS  dong host key cua VM (lay bang: ssh-keyscan -t ed25519 34.143.184.248)
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+# Khong bao gio hai lan deploy chay chong nhau tren cung mot may; khong huy lan dang chay (dang migrate do).
+concurrency:
+  group: deploy-be
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: deploy VM storyweaver
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 40
+    env:
+      DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - name: Cai SSH key
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          # Ghim host key: khong dung StrictHostKeyChecking=no (de bi gia mao may chu).
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Deploy tren VM
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+        run: |
+          # Script chay tren VM qua stdin; DEPLOY_SHA truyen vao lam tham so ($1).
+          ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o ServerAliveInterval=30 \
+            "$SSH_USER@$SSH_HOST" bash -s -- "$DEPLOY_SHA" <<'REMOTE'
+          set -euo pipefail
+          SHA="$1"
+          cd ~/storyweaver
+
+          # Khong sua code tren may chu (DEPLOY-UPDATE.md muc 2): co thay doi chua commit -> dung, khong de len.
+          if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+            echo "::error::~/storyweaver co thay doi chua commit, xu ly tay truoc (git stash) roi chay lai."
+            exit 1
+          fi
+
+          OLD=$(git rev-parse HEAD)
+          git fetch --quiet origin main
+          # Chi tien thang toi dung commit vua qua CI; lich su lech (ai do commit tren may) -> loi, dung lai.
+          git merge --ff-only "$SHA"
+          echo "Deploy $OLD -> $(git rev-parse HEAD)"
+
+          # Co migration moi -> backup DB truoc (DEPLOY-UPDATE.md muc 6).
+          if [ -n "$(git diff --name-only "$OLD" HEAD -- api/prisma/migrations)" ]; then
+            BACKUP=~/backup-$(date +%F-%H%M)-predeploy.sql.gz
+            docker compose exec -T postgres pg_dump -U storyweaver storyweaver | gzip > "$BACKUP"
+            echo "Da backup DB: $BACKUP"
+          fi
+
+          # Docker chi build lai phan co thay doi; .env tren may da dat COMPOSE_FILE (prod).
+          docker compose up -d --build
+          docker compose exec -T api npx prisma migrate deploy
+          docker image prune -f >/dev/null
+
+          docker compose ps
+          REMOTE
+
+      - name: Kiem tra /health
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS https://api.storyweaver.id.vn/api/v1/health; then echo; exit 0; fi
+            sleep 10
+          done
+          echo "::error::api khong tra /health sau 5 phut, xem: docker compose logs --tail=100 api"
+          exit 1
+
+      - name: Xoa SSH key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
