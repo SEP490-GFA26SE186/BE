@@ -228,3 +228,47 @@ test('lich su credit: dong cap credit kem ten goi, dong giu / hoan credit AI kem
   const top = (await api.request('GET', '/subscriptions/me/credit-history?limit=1', { token: f.token })).body.data.entries[0];
   assert.deepEqual([top.entryType, top.amount, top.context], ['credit_grant', 20, { kind: 'pack', planName: plans.CREDIT_20.name }]);
 });
+
+// ---------------------------------------------------------------------------
+// Report 5: Order Pending -> Expired, NFR-04 webhook gui lai, dau vao bi tu choi.
+// ---------------------------------------------------------------------------
+test('don qua han thanh toan: Pending -> Expired boi cron; goi khong doi', { skip }, async () => {
+  const payos = fakePayos();
+  setPayosClient(payos);
+  const f = await parentWithFree();
+  const { order } = (await api.request('POST', '/payments/plans/checkout', { token: f.token, body: { planId: plans.FAMILY_MONTH.id } })).body.data;
+  const row = await prisma.order.findUnique({ where: { id: order.id } });
+  assert.equal(row.status, 'pending');
+  // Gia lap da qua 15 phut: dua han thanh toan ve qua khu roi chay cron.
+  await prisma.order.update({ where: { id: order.id }, data: { expiresAt: new Date(Date.now() - 60_000) } });
+  const r = await store.runBillingCycle(prisma, new Date());
+  assert.ok(r.ordersExpired >= 1);
+  assert.equal((await prisma.order.findUnique({ where: { id: order.id } })).status, 'expired');
+  assert.equal((await activeSub(f.user.id)).plan.code, 'FREE');
+});
+
+test('NFR-04: webhook PAID gui lai 3 lan -> chi giao 1 lan (1 don paid, 1 ky goi, 1 lan cap credit)', { skip }, async () => {
+  const payos = fakePayos();
+  setPayosClient(payos);
+  const f = await parentWithFree();
+  const { order } = (await api.request('POST', '/payments/plans/checkout', { token: f.token, body: { planId: plans.FAMILY_MONTH.id } })).body.data;
+  const orderCode = payos.state.created[0].orderCode;
+  const body = { code: '00', desc: 'success', success: true, data: { orderCode, amount: Number(plans.FAMILY_MONTH.priceVnd), code: '00', reference: `FT${orderCode}` }, signature: 'ok' };
+  const results = [];
+  for (let i = 0; i < 3; i += 1) results.push((await api.request('POST', '/payments/payos/webhook', { body })).body.data);
+  assert.deepEqual(results.map((r) => r.processed), [true, false, false]);
+  assert.deepEqual(results.slice(1).map((r) => r.reason), ['already_processed', 'already_processed']);
+  assert.equal((await prisma.order.findUnique({ where: { id: order.id } })).status, 'paid');
+  assert.equal(await prisma.subscription.count({ where: { parentId: f.user.id, planId: plans.FAMILY_MONTH.id } }), 1);
+  const grants = await prisma.walletLedger.count({ where: { userId: f.user.id, entryType: 'credit_grant' } });
+  assert.equal(grants, 2, '1 lan cap goi Mien phi + 1 lan cap goi Gia dinh');
+});
+
+test('mua goi: planId khong ton tai -> 404; planId sai dinh dang -> 400; khong tao don', { skip }, async () => {
+  setPayosClient(fakePayos());
+  const f = await parentWithFree();
+  const missing = await api.request('POST', '/payments/plans/checkout', { token: f.token, body: { planId: '00000000-0000-4000-8000-000000000000' } });
+  assert.equal(missing.status, 404, JSON.stringify(missing.body));
+  assert.equal((await api.request('POST', '/payments/plans/checkout', { token: f.token, body: { planId: 'abc' } })).status, 400);
+  assert.equal(await prisma.order.count({ where: { buyerId: f.user.id } }), 0);
+});

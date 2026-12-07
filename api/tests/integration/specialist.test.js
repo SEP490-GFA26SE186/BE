@@ -194,3 +194,14 @@ test('editor: tu `block` chan han (khong luu, 422 dung o), `warn` luu + canh bao
     await prisma.blockedKeyword.deleteMany({ where: { keyword: { in: [blockWord, warnWord] } } });
   }
 });
+
+// ---------------------------------------------------------------------------
+// Report 5: thieu quyen.
+// ---------------------------------------------------------------------------
+test('tu khoa: phu huynh xem / them tu khoa -> 403, danh sach khong doi', { skip }, async () => {
+  const f = await createParent();
+  const word = `tukhoa${Date.now()}`;
+  assert.equal((await call(f.token, 'GET', '/moderation/keywords')).status, 403);
+  assert.equal((await call(f.token, 'POST', '/moderation/keywords', { keyword: word, severity: 'block' })).status, 403);
+  assert.equal(await prisma.blockedKeyword.count({ where: { keyword: word } }), 0);
+});

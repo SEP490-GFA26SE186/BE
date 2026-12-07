@@ -201,3 +201,25 @@ test('tai chinh: tong quan co doanh thu / hoa hong / lai lo; doi soat vi khop, s
   const logs = (await call(admin.token, 'GET', '/admin/audit-logs?action=reconcile')).body.data.logs;
   assert.equal(logs[0].action, 'reconcile.fix_counters');
 });
+
+// ---------------------------------------------------------------------------
+// Report 5: thieu quyen / dau vao bi tu choi o thong ke tai chinh.
+// ---------------------------------------------------------------------------
+test('tai chinh Admin: phu huynh, nguoi ban, Specialist -> 403', { skip }, async () => {
+  const parent = await createParent();
+  const seller = await createParent();
+  await prisma.sellerProfile.create({ data: { userId: seller.user.id, displayName: `NB ${Date.now()}`, status: 'approved' } });
+  const spec = await createUser({ role: 'specialist' });
+  for (const u of [parent, seller, spec]) {
+    assert.equal((await call(u.token, 'GET', '/admin/finance/summary?range=30d')).status, 403);
+    assert.equal((await call(u.token, 'GET', '/admin/finance/reconciliation')).status, 403);
+  }
+});
+
+test('tai chinh Admin: khoang thoi gian ngoai danh sach (2d, all) -> 400; 7d -> 200', { skip }, async () => {
+  const admin = await createUser({ role: 'admin' });
+  for (const range of ['2d', 'all', '']) {
+    assert.equal((await call(admin.token, 'GET', `/admin/finance/summary?range=${range}`)).status, 400, `range=${range}`);
+  }
+  assert.equal((await call(admin.token, 'GET', '/admin/finance/summary?range=7d')).status, 200);
+});

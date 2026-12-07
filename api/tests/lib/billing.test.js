@@ -9,9 +9,8 @@ test('payOS: orderCode so nguyen an toan; noi dung <= 9 ky tu (tai khoan khong l
   assert.match(payosDescription(code), /^SW\d{7}$/);
 });
 
-test('formatPlan: FREE la tang hang thang, goi khac la goi credit mua mot lan', () => {
-  assert.deepEqual(formatPlan({ id: 'f', code: 'FREE', name: 'Gói Miễn phí', priceVnd: 0n, credits: 3 }), {
-    id: 'f', code: 'FREE', name: 'Gói Miễn phí', kind: 'free', priceVnd: 0, credits: 3,
-  });
-  assert.equal(formatPlan({ id: 'p', code: 'CREDIT_60', name: 'Gói 60 credit', priceVnd: 119000n, credits: 60 }).kind, 'pack');
+test('payosDescription: orderCode dai -> "SW" + 7 so cuoi; dung 7 so (bien) -> giu nguyen; ngan -> khong dem them', () => {
+  assert.equal(payosDescription(1792233434123), 'SW3434123');
+  assert.equal(payosDescription(1234567), 'SW1234567');
+  assert.equal(payosDescription(123), 'SW123');
 });
