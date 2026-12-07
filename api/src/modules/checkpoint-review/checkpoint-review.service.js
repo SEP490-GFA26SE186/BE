@@ -146,30 +146,65 @@ async function findReviewable(id) {
   return c;
 }
 
+/**
+ * Diem dung "cung noi dung" trong ho truyen: truyen goc + moi ban published chep tu no (sourceStoryId), cung
+ * trang (pageOrder), cung phien ban mau, cung cau hoi. Dang ban chep co mot lan luc dang, nen quyet dinh soat
+ * (on / gan co / go co) ap cho ca ho; ban da bi sua khac chu thi la diem dung rieng, soat rieng.
+ */
+async function siblingIds(db, id) {
+  const c = await db.storyCheckpoint.findUnique({
+    where: { id },
+    select: { question: true, templateVersionId: true, afterPage: { select: { pageOrder: true } }, story: { select: { id: true, kind: true, sourceStoryId: true } } },
+  });
+  const rootId = c.story.kind === 'published' && c.story.sourceStoryId ? c.story.sourceStoryId : c.story.id;
+  const rows = await db.storyCheckpoint.findMany({
+    where: {
+      story: { OR: [{ id: rootId }, { sourceStoryId: rootId, kind: 'published' }] },
+      templateVersionId: c.templateVersionId,
+      question: c.question,
+      afterPage: { pageOrder: c.afterPage.pageOrder },
+    },
+    select: { id: true },
+  });
+  return [...new Set([id, ...rows.map((r) => r.id)])];
+}
+
+/** Ap trang thai cho diem dung + ban sao cung noi dung, ghi nhat ky (admin_audit_logs). */
+async function applyReview(user, id, action, data) {
+  return prisma.$transaction(async (tx) => {
+    const before = await tx.storyCheckpoint.findUnique({ where: { id }, select: { excluded: true, reviewedOkAt: true } });
+    const ids = await siblingIds(tx, id);
+    await tx.storyCheckpoint.updateMany({ where: { id: { in: ids } }, data });
+    const row = await tx.storyCheckpoint.findUnique({ where: { id }, select: { excluded: true, reviewedOkAt: true } });
+    await tx.adminAuditLog.create({
+      data: {
+        actorId: user.id, action, targetType: 'story_checkpoint', targetId: id,
+        beforeState: { status: statusOf(before) },
+        afterState: { status: statusOf(row), ...(data.excludedReason && { reason: data.excludedReason }), copies: ids.length - 1 },
+      },
+    });
+    return { checkpointId: id, status: statusOf(row), copiesUpdated: ids.length - 1 };
+  });
+}
+
 async function markOk(user, id) {
   await findReviewable(id);
   // "On" = khoi phuc + duyet: xoa co loai neu co
-  const row = await prisma.storyCheckpoint.update({
-    where: { id },
-    data: { excluded: false, excludedReason: null, excludedBy: null, excludedAt: null, reviewedOkAt: new Date(), reviewedOkBy: user.id },
+  return applyReview(user, id, 'checkpoint.ok', {
+    excluded: false, excludedReason: null, excludedBy: null, excludedAt: null, reviewedOkAt: new Date(), reviewedOkBy: user.id,
   });
-  return { checkpointId: id, status: statusOf(row) };
 }
 
 async function flag(user, id, reason) {
   await findReviewable(id);
-  const row = await prisma.storyCheckpoint.update({
-    where: { id },
-    data: { excluded: true, excludedReason: reason, excludedBy: user.id, excludedAt: new Date(), reviewedOkAt: null, reviewedOkBy: null },
+  return applyReview(user, id, 'checkpoint.flag', {
+    excluded: true, excludedReason: reason, excludedBy: user.id, excludedAt: new Date(), reviewedOkAt: null, reviewedOkBy: null,
   });
-  return { checkpointId: id, status: statusOf(row) };
 }
 
-async function unflag(id) {
-  const c = await prisma.storyCheckpoint.findUnique({ where: { id }, select: { id: true } });
-  if (!c) throw ApiError.notFound('Không tìm thấy điểm dừng');
-  const row = await prisma.storyCheckpoint.update({ where: { id }, data: { excluded: false, excludedReason: null, excludedBy: null, excludedAt: null } });
-  return { checkpointId: id, status: statusOf(row) };
+async function unflag(user, id) {
+  await findReviewable(id);
+  return applyReview(user, id, 'checkpoint.unflag', { excluded: false, excludedReason: null, excludedBy: null, excludedAt: null });
 }
 
 /** Theo mau (gop moi phien ban): reviewed = ok + flagged. */

@@ -13,7 +13,7 @@ const flag = catchAsync(async (req, res) =>
   ApiResponse.success(res, { message: 'Đã loại khỏi điểm', data: await service.flag(req.user, req.params.checkpointId, req.body.reason) }),
 );
 const unflag = catchAsync(async (req, res) =>
-  ApiResponse.success(res, { message: 'Đã gỡ cờ', data: await service.unflag(req.params.checkpointId) }),
+  ApiResponse.success(res, { message: 'Đã gỡ cờ', data: await service.unflag(req.user, req.params.checkpointId) }),
 );
 
 export default { list, stats, markOk, flag, unflag };

@@ -43,7 +43,9 @@ async function ensureFollowupReview(db, listingId) {
 
 /**
  * Phu huynh bao cao truyen dang ban (moi nguoi mot lan / truyen — partial unique). pageId tuy chon.
- * Du `reportThreshold` nguoi khac nhau trong 24 gio (bao cao con mo) -> tu tam go + tao luot hau kiem.
+ * Ai cung bao cao duoc, nhung chi nguoi DA MUA (con quyen doc) moi tinh vao nguong: du `reportThreshold` nguoi mua
+ * khac nhau trong 24 gio (bao cao con mo) -> tu tam go + tao luot hau kiem. Bao cao cua nguoi chua mua van vao
+ * hang doi cho Specialist xem, chi khong tu go duoc truyen (chong lap tai khoan de go truyen doi thu).
  */
 export async function createReport(user, listingId, { category, description, pageId }, { now = new Date() } = {}) {
   return prisma.$transaction(async (tx) => {
@@ -66,8 +68,12 @@ export async function createReport(user, listingId, { category, description, pag
       where: { listingId, status: 'open', createdAt: { gte: new Date(now.getTime() - DAY_MS) } },
       select: { reporterId: true },
     });
+    const buyers = await tx.entitlement.findMany({
+      where: { listingId, revokedAt: null, parentId: { in: [...new Set(recent.map((r) => r.reporterId))] } },
+      select: { parentId: true },
+    });
     let suspended = false;
-    if (reachesThreshold(recent.map((r) => r.reporterId), reportThreshold)) {
+    if (reachesThreshold(buyers.map((b) => b.parentId), reportThreshold)) {
       await tx.listing.update({ where: { id: listingId }, data: { status: 'suspended' } });
       await ensureFollowupReview(tx, listingId);
       suspended = true;
@@ -126,7 +132,8 @@ export async function listReports({ status = 'open' } = {}) {
     g.reports.push(formatReport(r));
     groups.set(key, g);
   }
-  return { groups: [...groups.values()] };
+  const { reportThreshold } = await loadModerationSettings();
+  return { reportThreshold, groups: [...groups.values()] };
 }
 
 /** Bac bao cao (khong vi pham). Bao cao da xu ly -> 409. */
@@ -171,7 +178,9 @@ export async function suspendListing(moderator, listingId, { reason }) {
 /** Truyen dang tam go (suspended) hoac da go han (archived) + so bao cao + luot hau kiem dang mo. */
 export async function listRestrictedListings({ status = 'suspended' } = {}) {
   const rows = await prisma.listing.findMany({
-    where: { status },
+    // "Da go han" = bi go vi vi pham (luot hau kiem quyet taken_down); ban cu bi thay boi phien ban moi cung la
+    // archived nhung khong phai vi pham -> khong hien.
+    where: { status, ...(status === 'archived' && { moderationReviews: { some: { decision: 'taken_down' } } }) },
     orderBy: { updatedAt: 'desc' },
     include: {
       seller: { select: { userId: true, displayName: true, status: true } },
@@ -212,8 +221,14 @@ export async function listRestrictedListings({ status = 'suspended' } = {}) {
  * (seller suspended: an moi truyen khoi cho, khong dang ban moi). Goi trong transaction cua nguoi goi.
  */
 export async function issueStrikeTx(tx, issuerId, { sellerId, source, sourceId = null, reason }, now = new Date()) {
+  // Khoa dong nguoi ban: hai Specialist cung ra canh cao thi dem lan luot, khong lot nguong khoa.
+  await tx.$queryRaw`SELECT user_id FROM seller_profiles WHERE user_id = ${sellerId}::uuid FOR UPDATE`;
   const seller = await tx.sellerProfile.findUnique({ where: { userId: sellerId }, select: { status: true } });
   if (!seller) throw ApiError.notFound('Không tìm thấy người bán.');
+  // Mot vi pham (cung nguon + cung bao cao / luot duyet) chi canh cao mot lan.
+  if (sourceId && (await tx.creatorStrike.findFirst({ where: { sellerId, source, sourceId, revokedAt: null }, select: { id: true } }))) {
+    throw new ApiError(StatusCodes.CONFLICT, 'Vi phạm này đã được cảnh cáo rồi.');
+  }
   const { strikeLimit, strikeValidDays } = await loadModerationSettings(tx);
   const strike = await tx.creatorStrike.create({
     data: { sellerId, source, sourceId, reason: reason.trim(), issuedBy: issuerId, issuedAt: now, expiresAt: strikeExpiry(now, strikeValidDays) },
@@ -266,8 +281,8 @@ export async function listStrikes({ sellerId, active } = {}, { now = new Date() 
     include: STRIKE_INCLUDE,
     take: 300,
   });
-  const { strikeLimit } = await loadModerationSettings();
-  return { strikeLimit, strikes: rows.map((s) => formatStrike(s, now)) };
+  const { strikeLimit, strikeValidDays } = await loadModerationSettings();
+  return { strikeLimit, strikeValidDays, strikes: rows.map((s) => formatStrike(s, now)) };
 }
 
 /** Nguoi ban xem canh cao cua minh. */
@@ -282,7 +297,7 @@ export async function listMyStrikes(user, { now = new Date() } = {}) {
     delete f.issuer; // nguoi ban khong can biet ten kiem duyet vien
     return f;
   });
-  return { sellerStatus: seller?.status ?? null, strikeLimit: settings.strikeLimit, activeStrikes: strikes.filter((s) => s.active).length, strikes };
+  return { sellerStatus: seller?.status ?? null, strikeLimit: settings.strikeLimit, strikeValidDays: settings.strikeValidDays, activeStrikes: strikes.filter((s) => s.active).length, strikes };
 }
 
 /** Nguoi ban khang nghi mot canh cao con hieu luc (moi canh cao mot lan). */
@@ -338,6 +353,22 @@ export async function decideAppeal(admin, appealId, { approve, note }, { now = n
   }, TX);
 }
 
+/**
+ * Mo lai tai khoan ban bi khoa khi so canh cao con hieu luc da xuong duoi strikeLimit (canh cao het han theo
+ * thoi gian). Tai khoan ban chi bi khoa vi canh cao (issueStrikeTx) nen khong mo nham tai khoan khoa vi ly do
+ * khac. Idempotent; chay trong chu ky cron (qua scheduleRandomAudits) va khi Admin bam chay chu ky.
+ */
+export async function reinstateExpiredStrikeSuspensions(db = prisma, { now = new Date() } = {}) {
+  const { strikeLimit } = await loadModerationSettings(db);
+  const rows = await db.$queryRaw`
+    UPDATE seller_profiles s SET status = 'approved'
+    WHERE s.status = 'suspended'
+      AND (SELECT count(*) FROM creator_strikes c
+           WHERE c.seller_id = s.user_id AND c.revoked_at IS NULL AND c.expires_at > ${now}) < ${strikeLimit}
+    RETURNING s.user_id AS "sellerId"`;
+  return rows.map((r) => r.sellerId);
+}
+
 // ---------------------------------------------------------------------------
 // Kiem tra ngau nhien
 // ---------------------------------------------------------------------------
@@ -348,6 +379,16 @@ export async function decideAppeal(admin, appealId, { approve, note }, { now = n
  * force (Specialist bam) -> chon ngay, bo qua moc tuan.
  */
 export async function scheduleRandomAudits(db = prisma, { now = new Date(), force = false, count } = {}) {
+  // Cung chu ky cron giam sat: mo lai tai khoan ban co canh cao da het han (worker.js chi goi ham nay).
+  const reinstated = await reinstateExpiredStrikeSuspensions(db, { now });
+  // Cron va Admin / Specialist bam cung luc: xep hang bang advisory lock, nguoi sau thay dot vua tao -> bo qua.
+  return db.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('moderation.random_audit'))`;
+    return { ...(await pickAudits(tx, { now, force, count })), sellersReinstated: reinstated.length };
+  }, TX);
+}
+
+async function pickAudits(db, { now, force, count }) {
   const last = await db.moderationReview.findFirst({ where: { reviewType: 'random_audit' }, orderBy: { createdAt: 'desc' }, select: { createdAt: true } });
   if (!force && !auditDue(last?.createdAt, now)) return { created: 0, reviewIds: [] };
   const { auditPerWeek } = await loadModerationSettings(db);
@@ -368,12 +409,9 @@ export async function scheduleRandomAudits(db = prisma, { now = new Date(), forc
   for (const { id } of picked) {
     // Khoa dong truyen nhu suspendListing / createReport (cung khoa listing) roi kiem lai: DB chi cho mot luot
     // duyet dang mo moi truyen (unique moderation_reviews_listing_id_open_key).
-    const reviewId = await db.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM listings WHERE id = ${id}::uuid AND status = 'published' FOR UPDATE`;
-      if (await tx.moderationReview.findFirst({ where: { listingId: id, decidedAt: null }, select: { id: true } })) return null;
-      return (await tx.moderationReview.create({ data: { listingId: id, reviewType: 'random_audit', createdAt: now } })).id;
-    }, TX);
-    if (reviewId) reviewIds.push(reviewId);
+    const locked = await db.$queryRaw`SELECT id FROM listings WHERE id = ${id}::uuid AND status = 'published' FOR UPDATE`;
+    if (!locked.length || (await db.moderationReview.findFirst({ where: { listingId: id, decidedAt: null }, select: { id: true } }))) continue;
+    reviewIds.push((await db.moderationReview.create({ data: { listingId: id, reviewType: 'random_audit', createdAt: now } })).id);
   }
   return { created: reviewIds.length, reviewIds };
 }
@@ -446,7 +484,8 @@ export async function listAiFlags({ days = 7, min = 2 } = {}, { now = new Date()
   });
   const lastViolationOf = new Map(lastViolations.map((v) => [v.userId, v]));
   const [users, lastBlocked] = await Promise.all([
-    prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, fullName: true, email: true, aiBlockedUntil: true } }),
+    // Chi phu huynh con tai khoan (setAiBlock chi khoa duoc phu huynh; tai khoan da xoa bam khoa se 404).
+    prisma.user.findMany({ where: { id: { in: ids }, role: 'parent', deletedAt: null }, select: { id: true, fullName: true, email: true, aiBlockedUntil: true } }),
     prisma.aiRequest.findMany({
       where: { userId: { in: ids }, status: 'blocked' },
       orderBy: { createdAt: 'desc' },

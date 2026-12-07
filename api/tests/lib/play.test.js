@@ -50,10 +50,11 @@ test('firstScore: dung/sai 1 hoac 0; role_choice theo diem vai cua phien ban; re
   assert.equal(isCorrect(psCp, readChoice(psCp, { optionId: 'p3' })), true, 'giai quyet tinh huong khong co chon lai');
 });
 
-test('firstScore: scored=false, excluded, khong co phien ban -> null', () => {
+test('firstScore: scored=false, khong co phien ban -> null; excluded van cham', () => {
   const v = ver('emotion_pick');
   assert.equal(firstScore({ ...emotionCp, scored: false, templateVersion: v }, { emotion: 'angry' }), null);
-  assert.equal(firstScore(scoredCp(emotionCp, v, { excluded: true }), { emotion: 'angry' }), null);
+  // Bi co excluded van cham (bao cao loc excluded luc tinh, go co thi diem tro lai).
+  assert.notEqual(firstScore(scoredCp(emotionCp, v, { excluded: true }), { emotion: 'angry' }), null);
   assert.equal(firstScore(scoredCp(emotionCp, null), { emotion: 'angry' }), null);
 });
 

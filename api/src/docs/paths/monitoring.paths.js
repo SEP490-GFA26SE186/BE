@@ -31,7 +31,7 @@ export default {
       summary: '[Specialist] Báo cáo vi phạm, gom theo truyện',
       security: bearer,
       parameters: [{ name: 'status', in: 'query', schema: { type: 'string', enum: ['open', 'resolved', 'dismissed', 'all'], default: 'open' } }],
-      responses: { 200: { description: '{ groups: [{ listing, openReview, reports: [{ id, category, description, status, reporter, pageOrder, createdAt }] }] }' } },
+      responses: { 200: { description: '{ reportThreshold, groups: [{ listing, openReview, reports: [{ id, category, description, status, reporter, pageOrder, createdAt }] }] }. Tự tạm gỡ khi đủ `reportThreshold` người ĐÃ MUA (còn quyền đọc) báo cáo trong 24 giờ; báo cáo của người chưa mua vẫn vào hàng chờ nhưng không tính vào ngưỡng.' } },
     },
   },
   '/moderation/reports/{reportId}/dismiss': {
@@ -43,7 +43,7 @@ export default {
       summary: '[Specialist] Truyện đang tạm gỡ / đã gỡ hẳn',
       security: bearer,
       parameters: [{ name: 'status', in: 'query', schema: { type: 'string', enum: ['suspended', 'archived'], default: 'suspended' } }],
-      responses: { 200: { description: '{ listings: [{ id, title, seller, reportsCount, buyersCount, review }] }' } },
+      responses: { 200: { description: '{ listings: [{ id, title, seller, reportsCount, buyersCount, review }] }. archived = bị gỡ hẳn vì vi phạm (hậu kiểm quyết taken_down); bản cũ bị thay bằng phiên bản mới không hiện.' } },
     },
   },
   '/moderation/listings/{listingId}/suspend': {
@@ -66,7 +66,7 @@ export default {
         { name: 'sellerId', in: 'query', schema: { type: 'string', format: 'uuid' } },
         { name: 'active', in: 'query', schema: { type: 'boolean' } },
       ],
-      responses: { 200: { description: '{ strikeLimit, strikes: [{ id, source, reason, issuedAt, expiresAt, active, seller, issuer, appeal }] }' } },
+      responses: { 200: { description: '{ strikeLimit, strikeValidDays, strikes: [{ id, source, reason, issuedAt, expiresAt, active, seller, issuer, appeal }] }' } },
     },
     post: {
       tags: ['Moderation'],
@@ -78,7 +78,7 @@ export default {
         required: ['sellerId', 'source', 'reason'],
         properties: { sellerId: { type: 'string', format: 'uuid' }, source: { type: 'string', enum: ['report', 'rejection', 'takedown'] }, sourceId: { type: 'string', format: 'uuid' }, reason: { type: 'string' } },
       }),
-      responses: { 201: { description: '{ strikeId, activeStrikes, strikeLimit, sellerSuspended }' } },
+      responses: { 201: { description: '{ strikeId, activeStrikes, strikeLimit, sellerSuspended }' }, 409: { description: 'Vi phạm này (cùng source + sourceId) đã được cảnh cáo' } },
     },
   },
   '/moderation/audits': {
@@ -121,7 +121,7 @@ export default {
     post: {
       tags: ['Moderation'],
       summary: '[Specialist] Tạm khoá / mở khoá quyền dùng AI',
-      description: 'days > 0: khoá đến now + days (sinh truyện bằng AI trả 403; vẫn đọc / tự viết được). days = 0: mở khoá. Ghi nhật ký. Khoá / mở khoá đều đếm lại số lần vi phạm từ đầu.',
+      description: 'days > 0: khoá đến now + days (sinh truyện bằng AI trả 403; vẫn đọc / tự viết được). days = 0: mở khoá. Ghi nhật ký. Khoá / mở khoá đều đếm lại số lần vi phạm từ đầu. Khoá (days > 0) bắt buộc `reason` tối thiểu 5 ký tự.',
       security: bearer,
       parameters: [path('userId')],
       requestBody: json({ type: 'object', required: ['days'], properties: { days: { type: 'integer', minimum: 0, maximum: 90 }, reason: { type: 'string' } } }),
@@ -130,7 +130,7 @@ export default {
   },
 
   '/sellers/me/strikes': {
-    get: { tags: ['Publishing'], summary: '[Seller] Cảnh cáo của tôi', security: bearer, responses: { 200: { description: '{ sellerStatus, strikeLimit, activeStrikes, strikes }' } } },
+    get: { tags: ['Publishing'], summary: '[Seller] Cảnh cáo của tôi', security: bearer, responses: { 200: { description: '{ sellerStatus, strikeLimit, strikeValidDays, activeStrikes, strikes }' } } },
   },
   '/sellers/me/strikes/{strikeId}/appeal': {
     post: {

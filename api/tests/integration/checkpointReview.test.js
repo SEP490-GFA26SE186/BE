@@ -216,3 +216,28 @@ test('soat mau: ok tren diem da loai = khoi phuc + duyet; moi hanh dong tra tran
   await prisma.storyCheckpoint.update({ where: { id: f.emo.id }, data: { reviewedOkAt: null, reviewedOkBy: null } });
   assert.equal((await act('DELETE', 'flag')).body.data.status, 'pending');
 });
+
+test('soat mau: gan co / go co / on ap ca ban dang ban cung noi dung (khong ap ban da sua chu); ghi nhat ky', { skip }, async () => {
+  const f = await setup();
+  const copyOf = async (question) => {
+    const copy = await prisma.story.create({ data: { ownerId: f.user.id, title: 'Ban dang ban', length: 'medium', topicId: topic.id, kind: 'published', sourceStoryId: f.story.id } });
+    const scene = await prisma.storyScene.create({ data: { storyId: copy.id, sceneOrder: 1, description: 'scene' } });
+    const page = await prisma.storyPage.create({ data: { storyId: copy.id, sceneId: scene.id, pageOrder: f.pages[1].pageOrder, contentText: '{NV1} ở trang.' } });
+    return prisma.storyCheckpoint.create({
+      data: { storyId: copy.id, afterPageId: page.id, type: 'emotion_self', question, answerEmotion: 'angry', scored: true, subSkillId: f.sub.id, templateVersionId: f.emo.templateVersionId },
+    });
+  };
+  const same = await copyOf(f.emo.question);
+  const edited = await copyOf('{NV1} cảm thấy thế nào khi bị giành đồ?');
+  const { token: sp, user: spUser } = await specialist();
+  const flagged = await api.request('POST', `/checkpoint-review/${f.emo.id}/flag`, { token: sp, body: { reason: 'Câu hỏi gợi ý đáp án' } });
+  assert.equal(flagged.status, 200, JSON.stringify(flagged.body));
+  assert.equal(flagged.body.data.copiesUpdated, 1);
+  const state = async (id) => (await prisma.storyCheckpoint.findUnique({ where: { id } })).excluded;
+  assert.deepEqual([await state(f.emo.id), await state(same.id), await state(edited.id)], [true, true, false]);
+  // Go co tu phia ban dang ban -> truyen goc cung go.
+  assert.equal((await api.request('DELETE', `/checkpoint-review/${same.id}/flag`, { token: sp })).status, 200);
+  assert.deepEqual([await state(f.emo.id), await state(same.id)], [false, false]);
+  const logs = await prisma.adminAuditLog.findMany({ where: { actorId: spUser.id, targetType: 'story_checkpoint' }, orderBy: { createdAt: 'asc' } });
+  assert.deepEqual(logs.map((l) => l.action), ['checkpoint.flag', 'checkpoint.unflag']);
+});

@@ -26,18 +26,18 @@ export default {
     get: { tags, summary: '[Specialist] Thống kê soát theo mẫu câu hỏi', security: bearer, responses: { 200: { description: '[{ templateId, title, reviewed, flagged }] (reviewed = ổn + đã loại, gộp mọi phiên bản)' } } },
   },
   '/checkpoint-review/{checkpointId}/ok': {
-    post: { tags, summary: '[Specialist] Đánh dấu điểm dừng ổn', security: bearer, parameters: [cp], responses: { 200: { description: '{ checkpointId, status }' }, 404: { description: 'Không có' }, 422: { description: 'Không phải điểm dừng chấm điểm của truyện AI' } } },
+    post: { tags, summary: '[Specialist] Đánh dấu điểm dừng ổn', security: bearer, parameters: [cp], responses: { 200: { description: '{ checkpointId, status, copiesUpdated }' }, 404: { description: 'Không có' }, 422: { description: 'Không phải điểm dừng chấm điểm của truyện AI' } } },
   },
   '/checkpoint-review/{checkpointId}/flag': {
     post: {
       tags,
       summary: '[Specialist] Loại điểm dừng khỏi điểm và báo cáo',
-      description: 'Đặt `excluded = true` kèm lý do/người/lúc, xoá dấu "ổn". Bé trả lời vẫn được, nhưng không tính điểm.',
+      description: 'Đặt `excluded = true` kèm lý do/người/lúc, xoá dấu "ổn". Bé trả lời vẫn được; điểm vẫn lưu nhưng báo cáo EQ bỏ qua câu bị cờ (gỡ cờ thì điểm tính lại). Áp cho cả bản sao cùng nội dung (truyện gốc + bản đăng bán: cùng trang, cùng phiên bản mẫu, cùng câu hỏi). Ghi nhật ký `checkpoint.flag`.',
       security: bearer,
       parameters: [cp],
       requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['reason'], properties: { reason: { type: 'string', minLength: 5, maxLength: 500 } } } } } },
-      responses: { 200: { description: '{ checkpointId, status }' }, 400: { description: 'Thiếu / sai độ dài lý do' }, 404: { description: 'Không có' }, 422: { description: 'Không phải điểm dừng chấm điểm của truyện AI' } },
+      responses: { 200: { description: '{ checkpointId, status, copiesUpdated }' }, 400: { description: 'Thiếu / sai độ dài lý do' }, 404: { description: 'Không có' }, 422: { description: 'Không phải điểm dừng chấm điểm của truyện AI' } },
     },
-    delete: { tags, summary: '[Specialist] Gỡ cờ loại', description: 'Xoá excluded*; không tự đánh dấu "ổn".', security: bearer, parameters: [cp], responses: { 200: { description: '{ checkpointId, status: "pending" }' }, 404: { description: 'Không có' } } },
+    delete: { tags, summary: '[Specialist] Gỡ cờ loại', description: 'Xoá excluded* (cả bản sao cùng nội dung); không tự đánh dấu "ổn". Ghi nhật ký `checkpoint.unflag`.', security: bearer, parameters: [cp], responses: { 200: { description: '{ checkpointId, status: "pending" }' }, 404: { description: 'Không có' } } },
   },
 };

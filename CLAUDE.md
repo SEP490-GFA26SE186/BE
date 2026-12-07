@@ -148,7 +148,7 @@ Quy ước:
   bằng `updateMany` có điều kiện rồi giao hàng (credit của gói hoặc entitlement + doanh thu treo). Mua trùng
   truyện đã có quyền → tự mở `refund_requests`. Client payOS ở `src/clients/payos.js`.
 - **Cron** chạy trong `src/worker.js` mỗi `BILLING_CYCLE_MINUTES` (mặc định 15): `runBillingCycle` (chỉ còn đóng đơn quá hạn),
-  `releaseDueEarnings`, `scheduleRandomAudits`. Mọi việc cron phải
+  `releaseDueEarnings`, `scheduleRandomAudits` (kèm mở lại tài khoản bán khi cảnh cáo hết hạn). Mọi việc cron phải
   idempotent (hai worker cùng chạy không cấp trùng).
 - **Snapshot**: `order_items` (giá, tỉ lệ chia), `checkpoint_answers.skill_id/score` chép lúc phát
   sinh, không tính lại.
@@ -167,8 +167,8 @@ Quy ước:
   Không có bộ phân loại an toàn ảnh — dựa vào người duyệt.
 - **Chấm EQ** (`kid/lib/play.js`): điểm + kỹ năng con lấy từ **phiên bản mẫu** gắn vào điểm dừng
   (snapshot `skillId`, `subSkillId`, `templateVersionId`, `score` vào `checkpoint_answers`). Không chấm
-  (`score` null): reflection, `scored = false`, bị cờ `excluded`, truyện tự viết / truyện không có
-  phiên bản. Chỉ lần chọn đầu được chấm; báo cáo chỉ tính lượt `isFirstPlay`. Gắn sai phiên bản / vai
+  (`score` null): reflection, `scored = false`, truyện tự viết / truyện không có phiên bản. Bị cờ
+  `excluded` **vẫn chấm và lưu điểm**, báo cáo lọc `excluded` lúc tính (gỡ cờ thì điểm quay lại). Chỉ lần chọn đầu được chấm; báo cáo chỉ tính lượt `isFirstPlay`. Gắn sai phiên bản / vai
   thì không chấm và cảnh báo, không trả 500 cho bé. Đáp án không bao giờ gửi xuống máy bé.
 - **Checkpoint truyện AI bị khoá theo mẫu**: sửa checkpoint khi `length !== 'custom'` → 422. Truyện
   tự viết (`custom`) không bắt buộc topic (`stories.topic_id` có thể null — luôn dùng `topic?.`).
