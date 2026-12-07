@@ -167,12 +167,12 @@ export default {
       tags: ['Question Templates'],
       summary: '[Specialist | Admin] Ban hành bản nháp',
       description:
-        'Kiểm đủ trường theo dạng trả lời (422 liệt kê trường thiếu), rồi chuyển nháp thành `published`, ghi `publishedBy/At`. ' +
+        'Kiểm đủ trường theo dạng trả lời và khung câu hỏi không quá `limits.question_max_words` tiếng (mặc định 15; 422 liệt kê trường thiếu / quá dài), rồi chuyển nháp thành `published`, ghi `publishedBy/At`. ' +
         'Bắt buộc: `questionFrame`, `rationale`, `parentPrompts` 1–3 câu; `single_correct`: `correctDesc`, `distractorDesc`; ' +
         '`role_choice`: 3 mô tả vai + 3 điểm 0–1, điểm xây dựng lớn nhất. `pageSetup`, `hintGuidance` không bắt buộc.',
       security: bearer,
       parameters: [idParam],
-      responses: { 200: { description: 'Mẫu với `latestPublished` mới' }, 404: { description: 'Không tìm thấy' }, 409: { description: 'Không có bản nháp' }, 422: { description: 'Thiếu / sai trường' } },
+      responses: { 200: { description: 'Mẫu với `latestPublished` mới' }, 404: { description: 'Không tìm thấy' }, 409: { description: 'Không có bản nháp' }, 422: { description: 'Thiếu / sai trường, hoặc khung câu hỏi quá dài' } },
     },
   },
   '/topics': {
