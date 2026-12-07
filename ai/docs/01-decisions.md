@@ -174,6 +174,16 @@ số mục trong ngoặc là số mục của spec đó)*
   (7) `__force` cấp cao nhất, chỉ ở mock; (8) `OUTPUT_SCHEMA_INVALID` / `OUTPUT_TRUNCATED` có trong
   registry nhưng được orchestrator dựng ở bước parse.
 
+**Ảnh — prompt chân dung và dịch mô tả ngoại hình** *(2026-12-08, người dùng chốt sau ảnh lỗi trên prod)*
+- Prompt chân dung bỏ cụm "Character reference sheet": FLUX.2 klein vẽ thành tờ thiết kế nhân vật (cột đầu
+  bên cạnh, đầu chồng lên người). Thay bằng "một nhân vật duy nhất, toàn thân, nền trắng" và nói rõ không vẽ
+  thêm đầu / góc nhìn (klein không nhận negative prompt).
+- Mô tả ngoại hình phụ huynh viết tiếng Việt được **dịch sang tiếng Anh bằng provider chữ** (một lời gọi ngắn,
+  `core/appearance.py`, prompt `appearance_en.v1`) trước khi vào prompt chân dung và prompt cảnh: bộ mã hoá
+  chữ của FLUX đọc chủ yếu tiếng Anh, "da đen" bị vẽ thành da sáng. Giữ nguyên mọi đặc điểm (màu da, nốt
+  ruồi, bên trái / phải). Chạy **sau** chốt chặn tên thật. Lỗi / quá 45 s / sai số lượng -> dùng mô tả gốc,
+  vẫn vẽ. Token của lời gọi dịch chỉ ghi log, chưa vào `usage` trả Node.
+
 **Lưu file ảnh / audio — Cloudinary** *(2026-10-17, người dùng chốt)*
 - Thêm `CloudinaryStorage` bên cạnh Supabase / Local; chọn theo credential (đủ `CLOUDINARY_*` ->
   Cloudinary). Gọi REST bằng httpx, không SDK (cùng lý do với Supabase).
