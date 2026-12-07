@@ -143,3 +143,15 @@ test('mo khoa doanh thu: dong da mo khoa khong chiem cho trong lo (lo 1 dong van
   const w = await wallet(s.user.id);
   assert.deepEqual([w.earningPendingVnd, w.earningAvailableVnd], [0n, 15000n]);
 });
+
+// ---------------------------------------------------------------------------
+// Report 5: thieu quyen.
+// ---------------------------------------------------------------------------
+test('rut tien: nguoi ban goi API Admin danh dau da chuyen / tu choi -> 403; yeu cau van requested', { skip }, async () => {
+  const s = await readySeller(100000);
+  const { withdrawal } = (await call(s.token, 'POST', '/sellers/me/withdrawals', { amountVnd: 60000 })).body.data;
+  assert.equal((await call(s.token, 'GET', '/admin/withdrawals')).status, 403);
+  assert.equal((await call(s.token, 'POST', `/admin/withdrawals/${withdrawal.id}/mark-paid`, {})).status, 403);
+  assert.equal((await call(s.token, 'POST', `/admin/withdrawals/${withdrawal.id}/reject`, { reason: 'x' })).status, 403);
+  assert.equal((await prisma.withdrawalRequest.findUnique({ where: { id: withdrawal.id } })).status, 'requested');
+});

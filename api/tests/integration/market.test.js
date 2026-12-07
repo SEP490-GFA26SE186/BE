@@ -257,3 +257,25 @@ test('phien ban moi: ban cu van ban khi cho duyet; duyet -> nguoi da mua, danh g
   assert.equal((await call(buyer.token, 'GET', `/market/listings/${next.id}`)).status, 200);
   assert.equal((await call(seller.token, 'POST', `/listings/${listing.id}/versions`, { title: 'Bản cũ hơn', priceVnd: 0, aliases: [{ token: '{NV1}', aliasName: 'Bống' }] })).status, 409, 'ban da luu tru');
 });
+
+// ---------------------------------------------------------------------------
+// Report 5: dau vao bi tu choi.
+// ---------------------------------------------------------------------------
+test('loc cho: priceMin > priceMax, limit 51, nang luc la, gia am -> 400', { skip }, async () => {
+  const buyer = await withPlan('FREE');
+  for (const qs of ['priceMin=20000&priceMax=10000', 'limit=51', 'competency=empathy', 'priceMin=-1000', 'sort=cheapest']) {
+    const res = await call(buyer.token, 'GET', `/market/listings?${qs}`);
+    assert.equal(res.status, 400, `${qs} -> ${JSON.stringify(res.body)}`);
+  }
+  assert.equal((await call(buyer.token, 'GET', '/market/listings?priceMin=10000&priceMax=10000&limit=50')).status, 200, 'bien: min = max, limit 50');
+});
+
+test('mua lai truyen da co quyen doc -> 409, khong tao don moi', { skip }, async () => {
+  const { listing } = await publishedListing(0);
+  const buyer = await withPlan('FREE');
+  assert.equal((await call(buyer.token, 'POST', '/market/checkout', { listingId: listing.id })).status, 201, 'truyen mien phi: nhan ngay');
+  const orders = await prisma.order.count({ where: { buyerId: buyer.user.id } });
+  const again = await call(buyer.token, 'POST', '/market/checkout', { listingId: listing.id });
+  assert.equal(again.status, 409, JSON.stringify(again.body));
+  assert.equal(await prisma.order.count({ where: { buyerId: buyer.user.id } }), orders);
+});

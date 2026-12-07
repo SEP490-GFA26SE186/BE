@@ -70,3 +70,25 @@ test('moi be mot nhan vat "la be": tao them -> 409; khong go / chuyen nhan vat c
   res = await call(f.token, 'PUT', `/characters/${gid}`, { portraitImageKey: null });
   assert.equal((await prisma.character.findUnique({ where: { id: gid } })).portraitStatus, 'none');
 });
+
+// ---------------------------------------------------------------------------
+// Report 5: thieu quyen / dau vao bi tu choi.
+// ---------------------------------------------------------------------------
+test('nhan vat cua phu huynh khac: xem / sua / xoa -> 404, khong doi gi', { skip }, async () => {
+  const f = await createParent();
+  const ba = await createCharacter(f.user.id, 'Bà');
+  const other = await createParent();
+  assert.equal((await call(other.token, 'GET', `/characters/${ba.id}`)).status, 404);
+  assert.equal((await call(other.token, 'PUT', `/characters/${ba.id}`, { name: 'Bà ngoại' })).status, 404);
+  assert.equal((await call(other.token, 'DELETE', `/characters/${ba.id}`)).status, 404);
+  const row = await prisma.character.findUnique({ where: { id: ba.id } });
+  assert.deepEqual([row.name, row.deletedAt ?? null], ['Bà', null]);
+});
+
+test('them nhan vat: ten rong, mo ta ngoai hinh 2 ky tu -> 400; dung 3 ky tu -> 201', { skip }, async () => {
+  const f = await createParent();
+  assert.equal((await call(f.token, 'POST', '/characters', { name: '   ', appearance: 'tóc ngắn' })).status, 400);
+  assert.equal((await call(f.token, 'POST', '/characters', { name: 'Ông', appearance: 'ab' })).status, 400);
+  assert.equal(await prisma.character.count({ where: { parentId: f.user.id } }), 0);
+  assert.equal((await call(f.token, 'POST', '/characters', { name: 'Ông', appearance: 'abc' })).status, 201);
+});

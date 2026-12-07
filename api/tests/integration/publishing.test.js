@@ -264,3 +264,66 @@ test('dang ban: anh bia theo canh da chon -> listings.cover_image_key + cover_sc
   const mine = await call(s.token, 'GET', '/listings/mine');
   assert.equal(mine.body.data.listings.find((l) => l.id === listing.id).cover.imageUrl, 'https://img.test/c2.png');
 });
+
+// ---------------------------------------------------------------------------
+// Report 5: dau vao bi tu choi / thieu quyen, Listing In review -> Rejected.
+// ---------------------------------------------------------------------------
+test('ho so ban: phu huynh goi API duyet ho so -> 403; ho so van cho duyet', { skip }, async () => {
+  const s = await seller();
+  assert.equal((await call(s.token, 'POST', '/sellers/apply', { displayName: 'Mẹ Lan' })).status, 201);
+  const other = await createParent();
+  const res = await call(other.token, 'POST', `/moderation/sellers/${s.user.id}/decision`, { approve: true });
+  assert.equal(res.status, 403, JSON.stringify(res.body));
+  assert.equal((await call(s.token, 'GET', '/moderation/sellers?status=pending')).status, 403);
+  assert.equal((await prisma.sellerProfile.findUnique({ where: { userId: s.user.id } })).status, 'pending');
+});
+
+test('ho so ban: biet danh 1 ky tu -> 400; dang cho duyet nop lai -> 409; bi tu choi -> nop lai duoc', { skip }, async () => {
+  const s = await seller();
+  const mod = await createUser({ role: 'specialist' });
+  assert.equal((await call(s.token, 'POST', '/sellers/apply', { displayName: 'L' })).status, 400);
+  assert.equal(await prisma.sellerProfile.count({ where: { userId: s.user.id } }), 0);
+  assert.equal((await call(s.token, 'POST', '/sellers/apply', { displayName: 'Mẹ Lan' })).status, 201);
+  assert.equal((await call(s.token, 'POST', '/sellers/apply', { displayName: 'Mẹ Lan 2' })).status, 409);
+  const no = await call(mod.token, 'POST', `/moderation/sellers/${s.user.id}/decision`, { approve: false });
+  assert.equal(no.status, 200, JSON.stringify(no.body));
+  assert.equal(no.body.data.seller.status, 'rejected');
+  assert.equal((await call(s.token, 'POST', '/listings', listingBody(s))).status, 403, 'bi tu choi -> chua dang ban duoc');
+  assert.equal((await call(s.token, 'POST', '/sellers/apply', { displayName: 'Mẹ Lan' })).status, 201, 'nop lai sau khi bi tu choi');
+});
+
+test('dang ban: chua duoc duyet nguoi ban -> 403; truyen cua phu huynh khac -> 404; khong tao listing', { skip }, async () => {
+  const s = await seller();
+  assert.equal((await call(s.token, 'POST', '/listings', listingBody(s))).status, 403);
+  const a = await approvedSeller();
+  const res = await call(a.token, 'POST', '/listings', listingBody(a, { storyId: s.story.id }));
+  assert.equal(res.status, 404, JSON.stringify(res.body));
+  assert.equal(await prisma.story.count({ where: { sourceStoryId: { in: [s.story.id, a.story.id] } } }), 0);
+});
+
+test('duyet: phu huynh / nguoi ban xem hang cho hoac nhan bai -> 403', { skip }, async () => {
+  const s = await approvedSeller();
+  const { listing } = (await call(s.token, 'POST', '/listings', listingBody(s))).body.data;
+  const { queue } = (await call(s.mod.token, 'GET', '/moderation/submissions')).body.data;
+  const reviewId = queue.find((q) => q.listingId === listing.id).reviewId;
+  assert.equal((await call(s.token, 'GET', '/moderation/submissions')).status, 403);
+  assert.equal((await call(s.token, 'POST', `/moderation/submissions/${reviewId}/claim`)).status, 403);
+  assert.equal((await prisma.listing.findUnique({ where: { id: listing.id } })).status, 'submitted');
+});
+
+test('tu choi: In review -> Rejected, bat buoc nhan xet; nguoi ban thay quyet dinh; truyen khong len cho', { skip }, async () => {
+  const s = await approvedSeller();
+  const { listing } = (await call(s.token, 'POST', '/listings', listingBody(s))).body.data;
+  const { queue } = (await call(s.mod.token, 'GET', '/moderation/submissions')).body.data;
+  const reviewId = queue.find((q) => q.listingId === listing.id).reviewId;
+  await call(s.mod.token, 'POST', `/moderation/submissions/${reviewId}/claim`);
+  assert.equal((await prisma.listing.findUnique({ where: { id: listing.id } })).status, 'in_review');
+  assert.equal((await call(s.mod.token, 'POST', `/moderation/submissions/${reviewId}/decision`, { decision: 'rejected' })).status, 422);
+  const res = await call(s.mod.token, 'POST', `/moderation/submissions/${reviewId}/decision`, { decision: 'rejected', comment: 'Nội dung chưa phù hợp với trẻ 5–8 tuổi.' });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal((await prisma.listing.findUnique({ where: { id: listing.id } })).status, 'rejected');
+  const mine = (await call(s.token, 'GET', '/listings/mine')).body.data.listings.find((l) => l.id === listing.id);
+  assert.deepEqual([mine.status, mine.lastDecision.comment], ['rejected', 'Nội dung chưa phù hợp với trẻ 5–8 tuổi.']);
+  const buyer = await createParent();
+  assert.equal((await call(buyer.token, 'GET', `/market/listings/${listing.id}`)).status, 404);
+});
