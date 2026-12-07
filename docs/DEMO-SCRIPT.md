@@ -13,8 +13,8 @@ dữ liệu tạo ở phần trước. Đánh dấu `[x]` khi xong; ghi lỗi v�
 
 | Ký hiệu | Vai trò | Tài khoản | Ghi chú |
 |---|---|---|---|
-| **P1** | Phụ huynh – **người bán** | Đăng ký mới ở mục 1 (email thật của bạn) | Cần **gói Gia đình** mới bán được → 1 lần trả tiền thật (49.000đ) |
-| **P2** | Phụ huynh – **người mua** | `me_lanhuong` hoặc đăng ký mới (email thứ hai) | Gói Miễn phí là đủ |
+| **P1** | Phụ huynh – **người bán** | Đăng ký mới ở mục 1 (email thật của bạn) | Cần **tài khoản Gia đình** mới bán được → mua gói 20 credit, 1 lần trả tiền thật (49.000đ) |
+| **P2** | Phụ huynh – **người mua** | `me_lanhuong` hoặc đăng ký mới (email thứ hai) | Tài khoản Miễn phí là đủ |
 | **S** | Chuyên gia sư phạm | `kdv_demo` | Duyệt người bán, duyệt truyện, giám sát |
 | **A** | Admin | `admin_demo` | Cấu hình, tài chính, kháng nghị |
 
@@ -49,7 +49,7 @@ cd ~/storyweaver && docker compose logs -f --tail 30 api worker ai
 ## 1. Tài khoản (P1)
 
 - [ ] **Đăng ký** (Trang chủ → Đăng ký): họ tên, tên đăng nhập, email thật, mật khẩu → vào thẳng trang phụ huynh.
-  Kiểm: gói **Miễn phí**, **3 credit**.
+  Kiểm: tài khoản **Miễn phí**, **3 credit** (quà đăng ký, chỉ tặng một lần).
 - [ ] **Xác thực email:** mở email "Mã xác thực" → dán mã vào hộp *Xác thực email* → trạng thái đã xác thực.
 - [ ] **Đăng xuất → đăng nhập lại** bằng *tên đăng nhập*, rồi bằng *email*.
 - [ ] **Quên mật khẩu:** đăng xuất → *Quên mật khẩu* → nhập email → dán mã trong email → đặt mật khẩu mới → đăng nhập.
@@ -65,13 +65,13 @@ cd ~/storyweaver && docker compose logs -f --tail 30 api worker ai
 
 ## 3. Gói & credit (P1)
 
-- [ ] Trang **Gói**: thấy giá credit theo độ dài truyện, giá tranh.
-- [ ] **Mua gói Gia đình (tháng)** → nút **Thanh toán** → trang thanh toán VietQR → quét bằng app ngân hàng, trả **49.000đ**
+- [ ] Trang **Gói**: thấy 2 gói credit (**20 credit 49.000đ**, **60 credit 119.000đ**), giá credit theo độ dài truyện, giá tranh.
+- [ ] **Mua gói 20 credit** → nút **Thanh toán** → trang thanh toán VietQR → quét bằng app ngân hàng, trả **49.000đ**
   → tự quay về trang kết quả → **"Thanh toán thành công"**.
-  Kiểm: gói **Gia đình**, credit = credit cũ + **20**.
+  Kiểm: tài khoản thành **Gia đình** (3 bé, 20 nhân vật, được đăng bán), credit = credit cũ + **20** (credit không hết hạn).
 - [ ] **Lịch sử thanh toán:** có dòng gói vừa mua, mã đơn, ngày.
-- [ ] **Lịch sử credit:** có dòng "Cấp credit tháng — Gói Gia đình", các dòng trừ credit chân dung ở mục 2.
-- [ ] Nút **"Gia hạn thêm 1 tháng"** hiện trên gói đang dùng + ngày hết hạn mới. *(Không bấm trả tiền lần nữa nếu không cần.)*
+- [ ] **Lịch sử credit:** có dòng mua "Gói 20 credit" (+20), dòng quà đăng ký (+3), các dòng trừ credit chân dung ở mục 2.
+- [ ] Mục gói trong **Lịch sử thanh toán** không có nút hoàn tiền (gói credit không hoàn).
 - [ ] (Tuỳ) Admin kiểm webhook: Admin → Doanh thu → đối soát → "Mọi đơn đã trả đều có webhook hợp lệ".
 
 ## 4. Tạo truyện (P1)
@@ -189,9 +189,9 @@ cd ~/storyweaver && docker compose logs -f --tail 30 api worker ai
 ## 14. Admin (A)
 
 - [ ] **Tài khoản:** tìm P1/P2; tạo một tài khoản Specialist mới; khoá rồi mở lại một tài khoản test.
-- [ ] **Gói & cấu hình:** sửa thử giá hiển thị một gói (rồi trả lại); xem nhóm `market.*`, `moderation.*`.
+- [ ] **Gói & cấu hình:** sửa thử giá / số credit một gói (rồi trả lại); xem nhóm `market.*`, `moderation.*`, **Quyền tài khoản** (`limits.free_*`, `limits.family_*`).
 - [ ] **Cấu hình AI:** giá credit theo loại.
-- [ ] **Doanh thu:** số đơn, doanh thu gói + hoa hồng, xuất CSV; **đối soát** cuối trang.
+- [ ] **Doanh thu:** số đơn, doanh thu gói + hoa hồng, số gói đã bán, số tài khoản Gia đình, xuất CSV; **đối soát** cuối trang.
 - [ ] **Nhật ký thao tác:** có các thao tác vừa làm (duyệt hoàn tiền, rút tiền, kháng nghị…).
 
 ## 15. Kiểm tra phi chức năng nhanh

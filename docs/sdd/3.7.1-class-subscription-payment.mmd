@@ -1,5 +1,5 @@
 ---
-title: Class Diagram - Subscription and payOS Payment
+title: Class Diagram - Credit Packs and payOS Payment
 ---
 %%{init: {"theme": "neutral", "themeVariables": {"fontFamily": "Arial"}}}%%
 classDiagram
@@ -41,25 +41,28 @@ classDiagram
     +checkoutOrder(user, checkout) Object
     +getOrder(user, orderId) Object
     +handleWebhook(body) Object
-    +ensureFreePlan(userId) Subscription
     -syncWithPayos(order, now) void
   }
   class BillingStore {
     <<store>>
-    +ensureFreeSubscription(tx, parentId, now) Subscription
+    +grantWelcomeCredit(tx, parentId) number
     +fulfillOrder(tx, orderId, options) boolean
     +closeOrder(tx, orderId, status) boolean
     +runBillingCycle(prisma, now) Object
-    -startPeriod(tx, input) Subscription
+    -deliverPack(tx, input) void
   }
   class CreditLedger {
     <<store>>
-    +grantCredit(tx, userId, amount, key, refId) void
-    +expireCredit(tx, userId, key, refId) void
+    +grantCredit(tx, userId, amount, key, refType, refId) number
   }
   class BillingWorker {
     <<worker>>
     +billingTick() void
+  }
+  class PlansStore {
+    <<store>>
+    +loadLimits(db) Object
+    +loadAccess(db, userId) Access
   }
   class PayOSClient {
     <<client>>
@@ -78,24 +81,19 @@ classDiagram
     -UUID id
     -String code
     -String name
-    -int durationMonths
     -BigInt priceVnd
-    -int creditsPerMonth
-    -int maxChildren
-    -int maxCharacters
-    -boolean canSell
+    -int credits
     -boolean isActive
   }
-  class Subscription {
+  class User {
     <<entity>>
     -UUID id
-    -UUID parentId
-    -UUID planId
-    -UUID orderItemId
-    -DateTime periodStart
-    -DateTime periodEnd
-    -DateTime nextCreditGrantAt
-    -SubscriptionStatus status
+    -DateTime familyUnlockedAt
+  }
+  class PlatformSetting {
+    <<entity>>
+    -String key
+    -Json value
   }
   class Order {
     <<entity>>
@@ -124,15 +122,15 @@ classDiagram
   BillingRoutes ..> BillingController : delegates
   PlansController ..> PlansService : uses
   BillingController ..> BillingService : uses
-  PlansService ..> Subscription : reads active subscription
+  PlansService ..> PlansStore : account tier + limits
+  PlansStore ..> User : familyUnlockedAt
+  PlansStore ..> PlatformSetting : limits.free_* / limits.family_*
   BillingService ..> Order : creates / syncs status
   BillingService ..> PayOSClient : link / status / verify webhook
   PayOSClient ..> PayOS : HTTPS
   BillingService ..> BillingStore : fulfill / close order
-  BillingStore ..> Subscription : starts / extends / expires period
-  BillingStore ..> CreditLedger : grants / expires monthly credit
-  BillingWorker ..> BillingStore : runBillingCycle every 15 min
+  BillingStore ..> CreditLedger : grants pack credit / welcome credit (never expires)
+  BillingStore ..> User : sets familyUnlockedAt on first paid pack
+  BillingWorker ..> BillingStore : runBillingCycle every 15 min (expire unpaid orders)
   Order "1" *-- "1..*" OrderItem : items
   Plan "0..1" --> "0..*" OrderItem : plan item
-  Plan "1" --> "0..*" Subscription : plan
-  OrderItem "0..1" --> "0..*" Subscription : paid by

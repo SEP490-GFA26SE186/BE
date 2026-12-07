@@ -85,7 +85,7 @@ export async function consumeCredit(tx, { userId, aiRequestId }) {
 }
 
 // ---------------------------------------------------------------------------
-// Cap / het han credit theo goi (rev8: goi cap credit moi thang, credit du het han cuoi thang).
+// Cap credit (goi credit, qua dang ky; tu 2026-12-07 credit khong het han). expireCredit chi con cho hoan goi cu.
 // Key do nguoi goi dat (vd. `grant:<subscriptionId>:<n>`) — cung key goi lai khong ghi hai lan.
 // ---------------------------------------------------------------------------
 

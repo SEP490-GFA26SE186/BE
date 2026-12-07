@@ -1,5 +1,5 @@
 @startuml AD-03-buy-plan-or-story
-title AD-03: Buy a Plan or a Story, Seller Payout\n(Buyer and Seller are Parent accounts)
+title AD-03: Buy a Credit Pack or a Story, Seller Payout\n(Buyer and Seller are Parent accounts)
 skinparam defaultFontName Arial
 skinparam shadowing false
 skinparam ArrowColor #000000
@@ -20,10 +20,10 @@ skinparam NoteBorderColor #555555
 
 |Buyer|
 start
-if (Buy a plan or a story?) then (plan)
-  :Choose a plan on Plans & Credit\n(or from the paywall in AD-01);
+if (Buy a credit pack or a story?) then (credit pack)
+  :Choose a credit pack (20 / 60) on Plans & Credit\n(or from the paywall in AD-01);
   |System|
-  :Create order, snapshot plan price;
+  :Create order, snapshot pack price;
 else (story)
   |Buyer|
   :Browse marketplace\n(competency, age, price, sort);
@@ -52,8 +52,8 @@ else (yes)
 endif
 |System|
 :Order paid (conditional update, no double delivery);
-if (Item type?) then (plan)
-  :Close the active plan period,\nstart the new period and grant\nthis month's credits;
+if (Item type?) then (credit pack)
+  :Add the pack's credits (never expire, add up);\nfirst paid pack unlocks Family permanently;
   |Buyer|
   :Credits ready for "Write for me" (AD-01);
 else (story)

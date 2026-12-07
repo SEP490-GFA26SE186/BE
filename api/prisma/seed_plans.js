@@ -1,6 +1,6 @@
 // =============================================================================
 // Seed: goi (plans). 2026-12-07: bo goi thang / nam, chi ban goi credit mua mot lan (credit khong het han).
-// FREE: khong ban, `credits` = so credit tang moi thang. Mua goi co phi lan dau -> mo quyen Gia dinh vinh vien.
+// FREE: khong ban, `credits` = qua dang ky (tang mot lan). Mua goi co phi lan dau -> mo quyen Gia dinh vinh vien.
 // 1 truyen AI = 1-3 credit theo do dai (ai_cost.story_text.<length>).
 // upsert theo code voi update: {} — chay lai KHONG ghi de gia Admin da chinh.
 // =============================================================================

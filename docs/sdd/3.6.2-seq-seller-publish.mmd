@@ -36,11 +36,11 @@ sequenceDiagram
     V-->>-R: next()
     R->>+C: applySeller(req, res)
     C->>+PS: applySeller(user, body)
-    PS->>+DB: SELECT active subscription + plan, seller_profiles
-    DB-->>-PS: plan, seller profile / null
-    alt plan cannot sell
+    PS->>+DB: SELECT users.family_unlocked_at, seller_profiles
+    DB-->>-PS: account tier, seller profile / null
+    alt not a Family account (never bought a paid credit pack)
       PS-->>C: ApiError 422
-      C-->>W: 422 Upgrade plan to sell stories
+      C-->>W: 422 Buy a credit pack to sell stories
       W-->>U: Show error
     else already pending / approved / suspended
       PS-->>C: ApiError 409 / 403
@@ -119,11 +119,11 @@ sequenceDiagram
     PS->>+PS: createListing(user, body, previousListingId)
     deactivate PS
   end
-  PS->>+DB: SELECT seller_profiles, active plan
-  DB-->>-PS: seller profile, plan
+  PS->>+DB: SELECT seller_profiles, users.family_unlocked_at
+  DB-->>-PS: seller profile, account tier
   PS->>+PR: validPriceVnd(priceVnd)
   PR-->>-PS: true / false
-  alt seller not approved / plan cannot sell / invalid price
+  alt seller not approved / not Family account / invalid price
     PS-->>C: ApiError 403 / 422 / 422
     C-->>W: error
     W-->>U: Show error

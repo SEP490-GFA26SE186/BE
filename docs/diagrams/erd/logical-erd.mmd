@@ -67,6 +67,7 @@ erDiagram
     timestamptz last_login_at
     boolean is_active
     timestamptz ai_blocked_until
+    timestamptz family_unlocked_at
     timestamptz created_at
     timestamptz updated_at
     timestamptz deleted_at
@@ -92,12 +93,8 @@ erDiagram
     uuid id PK
     varchar code
     varchar name
-    integer duration_months
     bigint price_vnd
-    integer credits_per_month
-    integer max_children
-    integer max_characters
-    boolean can_sell
+    integer credits
     boolean is_active
   }
   wallets {

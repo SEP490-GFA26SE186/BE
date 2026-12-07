@@ -42,9 +42,9 @@ sequenceDiagram
   else valid
     V-->>-C: next()
     C->>+S: requestRefund(user, orderItemId, reason)
-    S->>+DB: SELECT order item (paid, price > 0, within market.refund_window_days, no request yet)
+    S->>+DB: SELECT order item (story item, paid, price > 0, within market.refund_window_days, no request yet)
     DB-->>-S: refund state
-    alt not refundable / already requested
+    alt not refundable (credit pack, expired, 0d) / already requested
       S-->>C: ApiError 422 / 409
       C-->>W: 422 / 409 error
       W-->>P: Show error
@@ -74,16 +74,13 @@ sequenceDiagram
   else approve
     S->>+DB: UPDATE order_items SET refunded
     DB-->>-S: updated
-    alt listing item
+    opt listing item (credit packs are never refundable)
       S->>+DB: UPDATE entitlements SET revoked_at, remove from bookshelves, counters - 1
       DB-->>-S: updated
       S->>+E: moveEarning(earning_reversal)
       E->>+DB: SELECT wallets FOR UPDATE, UPDATE wallets, INSERT wallet_ledger
       DB-->>-E: ledger entry / balance too low
       E-->>-S: ok / ApiError 422 seller already withdrew (rollback)
-    else plan item
-      S->>+DB: expire credit, UPDATE subscriptions SET cancelled, fall back to Free plan
-      DB-->>-S: updated
     end
     S->>+DB: refund approved, INSERT admin_audit_logs, COMMIT
     DB-->>-S: committed

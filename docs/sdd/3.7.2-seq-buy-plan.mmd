@@ -1,5 +1,5 @@
 ---
-title: Sequence Diagram - Subscribe To A Plan
+title: Sequence Diagram - Buy A Credit Pack
 config:
   theme: neutral
   themeVariables:
@@ -25,7 +25,7 @@ sequenceDiagram
   participant PO as payOS
 
   Note over U,PO: 1. Checkout
-  U->>+W: Choose a plan, click Pay
+  U->>+W: Choose a credit pack (20 / 60), click Pay
   W->>+R: POST /api/v1/payments/plans/checkout {planId}
   R->>+A: auth, authorize(parent)
   A-->>-R: next() (req.user)
@@ -43,6 +43,10 @@ sequenceDiagram
       BS-->>C: ApiError 404
       C-->>W: 404 Plan not found
       W-->>U: Show error
+    else FREE plan (welcome gift, not for sale)
+      BS-->>C: ApiError 422
+      C-->>W: 422 Free plan cannot be bought
+      W-->>U: Show error
     else price = 0
       BS->>+DB: BEGIN, INSERT orders + order_items
       DB-->>-BS: order
@@ -52,7 +56,7 @@ sequenceDiagram
       DB-->>-BS: committed
       BS-->>C: order (paid), checkoutUrl null
       C-->>W: 201 order (paid)
-      W-->>U: Plan is active
+      W-->>U: Credits added
     else price > 0
       BS->>+DB: INSERT orders (pending, payosOrderCode, expires in 15 min) + order_items
       DB-->>-BS: order
@@ -141,46 +145,23 @@ sequenceDiagram
   DB-->>-ST: count
   alt already paid (duplicate call)
     ST-->>BS: false (no change)
-  else same paid plan as current subscription
-    ST->>+DB: UPDATE subscriptions SET periodEnd + durationMonths (renewal)
-    DB-->>-ST: subscription
-    ST-->>BS: true
-  else different plan
-    ST->>+DB: old subscription cancelled, INSERT subscriptions (active, new period)
-    DB-->>-ST: subscription
-    ST->>+CL: grantCredit(userId, creditsPerMonth, key grant:sub:0)
-    CL->>+DB: SELECT wallets FOR UPDATE, UPDATE wallets, INSERT wallet_ledger (credit_grant)
-    DB-->>-CL: ledger entry
-    CL-->>-ST: granted
+  else newly paid
+    loop each plan item (deliverPack)
+      ST->>+CL: grantCredit(userId, plan.credits, key pack:orderItemId)
+      CL->>+DB: SELECT wallets FOR UPDATE, UPDATE wallets, INSERT wallet_ledger (credit_grant)
+      DB-->>-CL: ledger entry
+      CL-->>-ST: granted (credit never expires, adds up)
+      opt unit price > 0
+        ST->>+DB: UPDATE users SET family_unlocked_at = now WHERE family_unlocked_at IS NULL
+        DB-->>-ST: count (0 if already Family)
+      end
+    end
     ST-->>BS: true
   end
   deactivate ST
 
   Note over U,PO: 4. Billing cycle (worker every 15 minutes)
   BW->>+ST: runBillingCycle(now)
-  ST->>+DB: SELECT active subscriptions with nextCreditGrantAt due
-  DB-->>-ST: due subscriptions
-  loop each due subscription
-    alt still inside period
-      ST->>+CL: expireCredit (last month), grantCredit (new month)
-      CL->>+DB: UPDATE wallets, INSERT wallet_ledger (credit_expire, credit_grant)
-      DB-->>-CL: ledger entries
-      CL-->>-ST: done
-      ST->>+DB: UPDATE subscriptions SET nextCreditGrantAt + 1 month
-      DB-->>-ST: updated
-    else period ended (FREE renews, paid plan expires)
-      ST->>+CL: expireCredit (remaining)
-      CL->>+DB: UPDATE wallets, INSERT wallet_ledger (credit_expire)
-      DB-->>-CL: ledger entry
-      CL-->>-ST: done
-      ST->>+DB: subscription expired, INSERT new FREE subscription
-      DB-->>-ST: subscription
-      ST->>+CL: grantCredit (FREE month)
-      CL->>+DB: UPDATE wallets, INSERT wallet_ledger (credit_grant)
-      DB-->>-CL: ledger entry
-      CL-->>-ST: done
-    end
-  end
   ST->>+DB: UPDATE orders SET expired where pending and past expiresAt
   DB-->>-ST: count
   ST-->>-BW: summary

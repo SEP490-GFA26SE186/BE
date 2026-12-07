@@ -109,6 +109,12 @@ khác mua → truyện vào giá sách của con họ.
 
 **Xong khi:** chạy trọn chuỗi mua gói → đăng bán → duyệt → mua → đọc, không mock.
 
+> **Đổi 2026-12-07:** bỏ gói tháng / năm. Gói là **gói credit mua một lần** (`CREDIT_20` 49.000đ, `CREDIT_60`
+> 119.000đ; vẫn nằm trong bảng `plans`, không có bảng `credit_packs` riêng): credit không hết hạn, cộng dồn, không
+> huỷ / hoàn. Mua gói có phí lần đầu → tài khoản **Gia đình** vĩnh viễn (`users.family_unlocked_at`; giới hạn ở
+> `limits.free_*` / `limits.family_*`). Gói Miễn phí chỉ còn là **quà đăng ký 3 credit, tặng một lần**; cron không còn
+> cấp credit. Migration `20261207000000_credit_packs`, `20261207010000_welcome_credit`.
+
 ---
 
 ## Phase 5 — Ảnh, giám sát, hoàn thiện *(tuần 5–6: 17/11–01/12)* — luồng 7

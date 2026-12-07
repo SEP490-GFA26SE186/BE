@@ -1,13 +1,13 @@
 ---
-title: "AD-03: Buy a Plan or a Story, Seller Payout (Buyer and Seller are Parent accounts)"
+title: "AD-03: Buy a Credit Pack or a Story, Seller Payout (Buyer and Seller are Parent accounts)"
 ---
 %%{init: {"flowchart": {"curve": "linear", "nodeSpacing": 30, "rankSpacing": 40}, "themeVariables": {"fontFamily": "Arial", "fontSize": "14px", "lineColor": "#333333"}}%%
 flowchart TB
   subgraph L_B["Buyer"]
     direction TB
     start((" "))
-    d_type{{"Buy a plan or a story?"}}
-    a_plan("Choose a plan on Plans & Credit (or from the paywall in AD-01)")
+    d_type{{"Buy a credit pack or a story?"}}
+    a_plan("Choose a credit pack (20 / 60) on Plans & Credit (or from the paywall in AD-01)")
     a_browse("Browse marketplace (competency, age, price, sort)")
     a_buyone("Buy one published story (AD-02)")
     a_pay("Pay by VietQR (link valid 15 min)")
@@ -18,7 +18,7 @@ flowchart TB
   end
   subgraph L_S["System"]
     direction TB
-    s_plan("Create order, snapshot plan price")
+    s_plan("Create order, snapshot pack price")
     s_story("Create order, snapshot price and 80% seller share")
     d_free{{"Price = 0?"}}
     d_link{{"payOS link created?"}}
@@ -26,7 +26,7 @@ flowchart TB
     s_pending("Order stays pending: cancelled if the buyer cancels, expired after 15 min, nothing delivered")
     d_valid{{"Paid, signature and amount valid?"}}
     s_paid("Order paid (conditional update, no double delivery)")
-    s_period("Close the active plan period, start the new period and grant this month's credits")
+    s_period("Add the pack's credits (never expire, add up); first paid pack unlocks Family permanently")
     d_item{{"Item type?"}}
     d_owns{{"Buyer already owns this story?"}}
     s_dup("Deliver nothing; if paid, open a refund request automatically (AD-06)")
@@ -56,7 +56,7 @@ flowchart TB
   end
 
   start --> d_type
-  d_type -- "plan" --> a_plan
+  d_type -- "credit pack" --> a_plan
   d_type -- "story" --> a_browse
   a_browse --> a_buyone
   a_plan --> s_plan
@@ -72,7 +72,7 @@ flowchart TB
   d_valid -- "no" --> s_pending
   d_valid -- "yes" --> s_paid
   s_paid --> d_item
-  d_item -- "plan" --> s_period
+  d_item -- "credit pack" --> s_period
   s_period --> a_credits
   d_item -- "story" --> d_owns
   d_owns -- "yes" --> s_dup
