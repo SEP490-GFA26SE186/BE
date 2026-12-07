@@ -12,6 +12,7 @@ import { loadStorySettings } from './lib/storySettings.js';
 import { TX_OPTIONS, loadNameContextForStory } from './stories.service.js';
 import { ageOf } from '../children/lib/childFormat.js';
 import { ageRangeOf } from './lib/familySkills.js';
+import { recordAiViolation } from '../monitoring/aiViolations.store.js';
 
 /** CHECK `ai_requests.attempts <= 3`. */
 const MAX_RECORDED_ATTEMPTS = 3;
@@ -309,7 +310,7 @@ export async function finalizeFailure(db, { aiRequestId, status, code, message }
 
     const request = await tx.aiRequest.findUniqueOrThrow({
       where: { id: aiRequestId },
-      select: { userId: true, storyId: true, creditsCharged: true },
+      select: { userId: true, storyId: true, creditsCharged: true, requestType: true },
     });
 
     // Truyen truoc vi: cung thu tu khoa voi startGeneration (story -> wallet), tranh deadlock.
@@ -326,6 +327,10 @@ export async function finalizeFailure(db, { aiRequestId, status, code, message }
 
     if (request.creditsCharged > 0) {
       await releaseCredit(tx, { userId: request.userId, amount: request.creditsCharged, aiRequestId });
+    }
+    // AI chan noi dung -> mot vi pham (du nguong tu khoa AI). Sau credit: users khoa cuoi cung.
+    if (status === 'blocked') {
+      await recordAiViolation(tx, { userId: request.userId, source: 'ai_blocked', requestType: request.requestType, aiRequestId });
     }
     return true;
   }, TX_OPTIONS);

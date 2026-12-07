@@ -105,20 +105,23 @@ export default {
     get: {
       tags: ['Moderation'],
       summary: '[Specialist] Cảnh báo AI: phụ huynh có nhiều lượt AI bị chặn',
-      description: 'Luồng 7.6. Bị chặn = ai_requests.status blocked (guardrail). Kèm phụ huynh đang bị khoá quyền dùng AI.',
+      description:
+        'Luồng 7.6. `blocked` = ai_requests.status blocked (AI chặn). `violations` = số lần vi phạm trong `days` ngày (bảng ai_violations: ' +
+        'cả lần BE chặn từ khoá trước khi gọi AI lẫn lần AI chặn); hiện phụ huynh có `blocked` hoặc `violations` >= `min`. ' +
+        '`lastViolation.source`: `keyword` (kèm từ đã khớp) | `ai_blocked`. Kèm phụ huynh đang bị khoá quyền dùng AI (tự khoá hoặc Specialist khoá).',
       security: bearer,
       parameters: [
         { name: 'days', in: 'query', schema: { type: 'integer', default: 7 } },
         { name: 'min', in: 'query', schema: { type: 'integer', default: 2 } },
       ],
-      responses: { 200: { description: '{ days, min, flags: [{ userId, fullName, email, total, blocked, failed, blockedRate, lastBlocked, aiBlockedUntil }] }' } },
+      responses: { 200: { description: '{ days, min, flags: [{ userId, fullName, email, total, blocked, failed, blockedRate, lastBlocked, violations, lastViolation: { at, source, keyword, requestType }, aiBlockedUntil }] }' } },
     },
   },
   '/moderation/ai-flags/{userId}/block': {
     post: {
       tags: ['Moderation'],
       summary: '[Specialist] Tạm khoá / mở khoá quyền dùng AI',
-      description: 'days > 0: khoá đến now + days (sinh truyện bằng AI trả 403; vẫn đọc / tự viết được). days = 0: mở khoá. Ghi nhật ký.',
+      description: 'days > 0: khoá đến now + days (sinh truyện bằng AI trả 403; vẫn đọc / tự viết được). days = 0: mở khoá. Ghi nhật ký. Khoá / mở khoá đều đếm lại số lần vi phạm từ đầu.',
       security: bearer,
       parameters: [path('userId')],
       requestBody: json({ type: 'object', required: ['days'], properties: { days: { type: 'integer', minimum: 0, maximum: 90 }, reason: { type: 'string' } } }),

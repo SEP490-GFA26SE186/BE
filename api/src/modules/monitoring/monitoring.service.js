@@ -429,9 +429,22 @@ export async function listAiFlags({ days = 7, min = 2 } = {}, { now = new Date()
     if (r.status === 'failed') u.failed += r._count._all;
     byUser.set(r.userId, u);
   }
-  const flagged = [...byUser].filter(([, u]) => u.blocked >= min).map(([userId]) => userId);
+  // Vi pham (ai_violations): ca lan BE chan tu khoa truoc khi goi AI (khong co ai_request) lan lan AI chan.
+  const violationRows = await prisma.aiViolation.groupBy({ by: ['userId'], where: { createdAt: { gte: since } }, _count: { _all: true } });
+  const violationsOf = new Map(violationRows.map((r) => [r.userId, r._count._all]));
+  const flagged = [
+    ...[...byUser].filter(([, u]) => u.blocked >= min).map(([userId]) => userId),
+    ...violationRows.filter((r) => r._count._all >= min).map((r) => r.userId),
+  ];
   const blockedNow = await prisma.user.findMany({ where: { aiBlockedUntil: { gt: now } }, select: { id: true } });
   const ids = [...new Set([...flagged, ...blockedNow.map((u) => u.id)])];
+  const lastViolations = await prisma.aiViolation.findMany({
+    where: { userId: { in: ids } },
+    orderBy: { createdAt: 'desc' },
+    distinct: ['userId'],
+    select: { userId: true, createdAt: true, source: true, keyword: true, requestType: true },
+  });
+  const lastViolationOf = new Map(lastViolations.map((v) => [v.userId, v]));
   const [users, lastBlocked] = await Promise.all([
     prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, fullName: true, email: true, aiBlockedUntil: true } }),
     prisma.aiRequest.findMany({
@@ -456,10 +469,15 @@ export async function listAiFlags({ days = 7, min = 2 } = {}, { now = new Date()
           ...s,
           blockedRate: s.total ? Math.round((s.blocked / s.total) * 100) : 0,
           lastBlocked: last && { at: last.createdAt, reason: last.errorMessage, storyTitle: last.story?.title ?? null },
+          violations: violationsOf.get(u.id) ?? 0,
+          lastViolation: (() => {
+            const v = lastViolationOf.get(u.id);
+            return v ? { at: v.createdAt, source: v.source, keyword: v.keyword, requestType: v.requestType } : null;
+          })(),
           aiBlockedUntil: u.aiBlockedUntil && u.aiBlockedUntil > now ? u.aiBlockedUntil : null,
         };
       })
-      .sort((a, b) => b.blocked - a.blocked),
+      .sort((a, b) => b.violations - a.violations || b.blocked - a.blocked),
   };
 }
 
@@ -469,7 +487,8 @@ export async function setAiBlock(moderator, userId, { days, reason }, { now = ne
   if (!user) throw ApiError.notFound('Không tìm thấy phụ huynh.');
   const until = days > 0 ? new Date(now.getTime() + days * DAY_MS) : null;
   return prisma.$transaction(async (tx) => {
-    await tx.user.update({ where: { id: userId }, data: { aiBlockedUntil: until } });
+    // Dem lai vi pham tu bay gio: mo khoa som thi khong bi tu khoa lai ngay vi cac lan cu.
+    await tx.user.update({ where: { id: userId }, data: { aiBlockedUntil: until, aiViolationsResetAt: now } });
     await audit(tx, moderator.id, until ? 'ai.block' : 'ai.unblock', 'user', userId, { aiBlockedUntil: user.aiBlockedUntil }, { aiBlockedUntil: until, reason: reason?.trim() || null });
     return { userId, aiBlockedUntil: until };
   }, TX);

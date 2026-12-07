@@ -53,6 +53,17 @@ export const SETTINGS_REGISTRY = {
   'moderation.strike_valid_days': {
     group: 'moderation', label: 'Thời hạn hiệu lực của cảnh cáo', unit: 'ngày', ...int(7, 365), default: 90,
   },
+  'moderation.ai_violation_limit': {
+    group: 'moderation', label: 'Số lần nội dung bị chặn thì tự khoá quyền dùng AI', unit: 'lần', ...int(1, 50), default: 5,
+    hint: 'Tính cả lần bị chặn từ khoá lẫn lần AI từ chối nội dung, trong khoảng thời gian bên dưới.',
+  },
+  'moderation.ai_violation_window_hours': {
+    group: 'moderation', label: 'Khoảng thời gian đếm lần bị chặn', unit: 'giờ', ...int(1, 168), default: 24,
+  },
+  'moderation.ai_block_days': {
+    group: 'moderation', label: 'Thời gian tự khoá quyền dùng AI', unit: 'ngày', ...int(1, 30), default: 1,
+    hint: 'Phụ huynh vẫn đọc truyện và tự viết được. Chuyên gia sư phạm có thể mở khoá sớm.',
+  },
   'moderation.audit_per_week': {
     group: 'moderation', label: 'Số truyện kiểm tra ngẫu nhiên mỗi tuần', unit: 'truyện', ...int(1, 50), default: 3,
   },

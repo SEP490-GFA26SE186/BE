@@ -15,11 +15,15 @@ import { rankNeeds } from './lib/familySkills.js';
 import { hashSituation, signAnalysisToken } from './lib/analysisToken.js';
 import { loadActiveKeywords, loadChildren, resolveStoryCharacters, tokenizeOrReject } from './stories.service.js';
 import { loadChildSubSkillLevels, loadMainChild, loadUsableCatalog } from './stories.family.store.js';
+import { recordAiViolation } from '../monitoring/aiViolations.store.js';
+import { aiViolationError } from '../monitoring/lib/aiViolations.js';
 
 export const ANALYSIS_LIMIT_KEY = 'limits.story_analysis_per_day';
 const DEFAULT_DAILY_LIMIT = 30;
 const ANALYSIS_LIMITS = { moment_max_words: 25, seed_event_max_words: 30 };
 const AI_FAILED = 'Chưa phân tích được, thử lại';
+const AI_BLOCKED = 'Lời kể có nội dung không phù hợp cho bé nên AI không phân tích. Hãy kể lại theo cách khác.';
+const VIOLATION_TX = { timeout: 20000 };
 const TOKEN_RE = /\{NV\d+\}/g;
 
 /** 0h hom nay theo gio VN. */
@@ -96,9 +100,16 @@ export async function analyzeStory(user, body, { callAi = defaultCallAi, rng = M
   const tokenized = tokenizeOrReject(situation.trim(), nameContext);
 
   const keywords = await loadActiveKeywords(prisma);
-  const blocked = blockedErrors(keywordIssues([{ path: 'situation', text: tokenized }], keywords));
+  const issues = keywordIssues([{ path: 'situation', text: tokenized }], keywords);
+  const blocked = blockedErrors(issues);
   if (blocked.length) {
-    throw new ApiError(StatusCodes.UNPROCESSABLE_ENTITY, 'Lời kể có từ không phù hợp cho bé. Hãy kể lại theo cách khác.', blocked);
+    // Moi lan bam ma con tu bi chan = mot vi pham (du nguong -> tu khoa AI). Ghi xong (commit) roi moi bao loi.
+    const keyword = issues.find((i) => i.severity === 'block').keyword;
+    const violation = await prisma.$transaction(
+      (tx) => recordAiViolation(tx, { userId: user.id, source: 'keyword', requestType: AI_JOB.STORY_ANALYSIS, keyword }, { now }),
+      VIOLATION_TX,
+    );
+    throw aiViolationError(StatusCodes.UNPROCESSABLE_ENTITY, 'Lời kể có từ không phù hợp cho bé. Hãy kể lại theo cách khác.', violation, blocked);
   }
 
   const [limit, used] = await Promise.all([
@@ -183,10 +194,17 @@ export async function analyzeStory(user, body, { callAi = defaultCallAi, rng = M
   } catch (error) {
     const { status, code, message } = classifyFailure(error, { attemptsMade: 0, maxAttempts: 1 });
     console.error(`[analyze] ai_request ${aiRequestId} that bai: ${code}`);
-    await prisma.aiRequest.update({
-      where: { id: aiRequestId },
-      data: { status, errorMessage: formatErrorMessage(code, message), finishedAt: new Date() },
-    });
+    const violation = await prisma.$transaction(async (tx) => {
+      await tx.aiRequest.update({
+        where: { id: aiRequestId },
+        data: { status, errorMessage: formatErrorMessage(code, message), finishedAt: new Date() },
+      });
+      // AI chan noi dung (SAFETY_BLOCKED / FORBIDDEN_TERM_DETECTED) cung tinh la vi pham.
+      return status === 'blocked'
+        ? recordAiViolation(tx, { userId: user.id, source: 'ai_blocked', requestType: AI_JOB.STORY_ANALYSIS, aiRequestId })
+        : null;
+    }, VIOLATION_TX);
+    if (status === 'blocked') throw aiViolationError(StatusCodes.UNPROCESSABLE_ENTITY, AI_BLOCKED, violation);
     throw new ApiError(StatusCodes.BAD_GATEWAY, AI_FAILED);
   }
 

@@ -93,6 +93,10 @@ export const platformSettingsData = [
   { key: 'moderation.strike_limit', value: 3 },
   { key: 'moderation.strike_valid_days', value: 90 },
   { key: 'moderation.audit_per_week', value: 3 },
+  // Tu khoa quyen dung AI (2026-12-07): 5 lan noi dung bi chan trong 24 gio -> khoa 1 ngay
+  { key: 'moderation.ai_violation_limit', value: 5 },
+  { key: 'moderation.ai_violation_window_hours', value: 24 },
+  { key: 'moderation.ai_block_days', value: 1 },
   // Báo cáo EQ theo kỹ năng con (spec sư phạm CASEL §7, Specialist sửa được): xét N câu chấm gần nhất,
   // tối thiểu min_items câu mới xếp mức; tỉ lệ < developing_from = "Đang làm quen",
   // từ developing_from đến dưới secure_from = "Đang phát triển", từ secure_from = "Vững".
