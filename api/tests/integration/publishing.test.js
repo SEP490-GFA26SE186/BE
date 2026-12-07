@@ -23,8 +23,8 @@ after(async () => {
 
 const call = (token, method, path, body) => api.request(method, path, { token, body });
 
-/** Phu huynh goi Gia dinh (thang), be Bin + Bà, truyen tu viet 4 trang da hoan tat (co ten trong situation). */
-async function seller({ plan = 'FAMILY_MONTH' } = {}) {
+/** Phu huynh mua goi credit (tai khoan Gia dinh), be Bin + Bà, truyen tu viet 4 trang da hoan tat (co ten trong situation). */
+async function seller({ plan = 'CREDIT_20' } = {}) {
   const f = await createParent();
   await prisma.wallet.create({ data: { userId: f.user.id } });
   const p = await prisma.plan.findUnique({ where: { code: plan } });
@@ -70,7 +70,7 @@ const listingBody = (s, over = {}) => ({
 test('nguoi ban: goi Mien phi khong nop duoc; goi Gia dinh nop -> cho duyet -> duyet', { skip }, async () => {
   const free = await createParent();
   await prisma.wallet.create({ data: { userId: free.user.id } });
-  await prisma.$transaction((tx) => store.ensureFreeSubscription(tx, free.user.id));
+  await prisma.$transaction((tx) => store.grantWelcomeCredit(tx, free.user.id));
   assert.equal((await call(free.token, 'POST', '/sellers/apply', { displayName: 'Ba An' })).status, 422);
 
   const s = await seller();

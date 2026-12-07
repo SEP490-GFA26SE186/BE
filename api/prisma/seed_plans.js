@@ -1,12 +1,14 @@
 // =============================================================================
-// Seed: goi dich vu (rev8 plans). Nguoi dung duyet 2026-10-18. 1 truyen AI = 1-3 credit theo do dai (ai_cost.story_text.<length>).
+// Seed: goi (plans). 2026-12-07: bo goi thang / nam, chi ban goi credit mua mot lan (credit khong het han).
+// FREE: khong ban, `credits` = qua dang ky (tang mot lan). Mua goi co phi lan dau -> mo quyen Gia dinh vinh vien.
+// 1 truyen AI = 1-3 credit theo do dai (ai_cost.story_text.<length>).
 // upsert theo code voi update: {} — chay lai KHONG ghi de gia Admin da chinh.
 // =============================================================================
 
 export const plansData = [
-  { code: 'FREE', name: 'Gói Miễn phí', durationMonths: 1, priceVnd: 0n, creditsPerMonth: 3, maxChildren: 1, maxCharacters: 5, canSell: false },
-  { code: 'FAMILY_MONTH', name: 'Gói Gia đình (tháng)', durationMonths: 1, priceVnd: 49000n, creditsPerMonth: 20, maxChildren: 3, maxCharacters: 20, canSell: true },
-  { code: 'FAMILY_YEAR', name: 'Gói Gia đình (năm)', durationMonths: 12, priceVnd: 490000n, creditsPerMonth: 20, maxChildren: 3, maxCharacters: 20, canSell: true },
+  { code: 'FREE', name: 'Gói Miễn phí', priceVnd: 0n, credits: 3 },
+  { code: 'CREDIT_20', name: 'Gói 20 credit', priceVnd: 49000n, credits: 20 },
+  { code: 'CREDIT_60', name: 'Gói 60 credit', priceVnd: 119000n, credits: 60 },
 ];
 
 export async function seedPlans(prisma) {

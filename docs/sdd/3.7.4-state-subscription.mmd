@@ -1,5 +1,5 @@
 ---
-title: State Diagram - Subscription
+title: State Diagram - Account Tier (replaces Subscription, 2026-12-07)
 config:
   theme: neutral
   themeVariables:
@@ -9,12 +9,16 @@ config:
     noteTextColor: '#000000'
 ---
 stateDiagram-v2
-  state "ACTIVE" as ACTIVE
-  state "CANCELLED" as CANCELLED
-  state "EXPIRED" as EXPIRED
+  state "FREE" as FREE
+  state "FAMILY" as FAMILY
 
-  [*] --> ACTIVE : Register (FREE plan) / plan order paid [first-month credit granted]
-  ACTIVE --> CANCELLED : Buy a different plan (new subscription starts now) / plan refund approved (credit expired, back to FREE)
-  ACTIVE --> EXPIRED : Period ended (paid plan expires, FREE renews as a new FREE subscription)
-  CANCELLED --> [*]
-  EXPIRED --> [*]
+  [*] --> FREE : Register [welcome credit granted once, family_unlocked_at NULL]
+  FREE --> FAMILY : First paid credit pack paid [family_unlocked_at = now]
+  FAMILY --> FAMILY : Buy more packs / buy nothing for months [credit adds up, tier kept]
+  note right of FAMILY
+    Permanent: no expiry, no cron, no refund of packs.
+    Limits from platform_settings limits.family_* (3 children, 20 characters), can sell.
+  end note
+  note right of FREE
+    limits.free_* (1 child, 5 characters), cannot sell.
+  end note

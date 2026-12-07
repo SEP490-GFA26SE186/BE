@@ -4,18 +4,16 @@ const path = (name) => ({ name, in: 'path', required: true, schema: { type: 'str
 const query = (name, schema) => ({ name, in: 'query', schema });
 const json = (schema) => ({ required: true, content: { 'application/json': { schema } } });
 const obj = (properties, required) => ({ type: 'object', ...(required && { required }), properties });
+// Goi credit (mua mot lan, credit khong het han); goi FREE: credits = qua dang ky (tang mot lan).
 const planProps = {
   name: { type: 'string' },
   priceVnd: { type: 'integer' },
-  creditsPerMonth: { type: 'integer' },
-  maxChildren: { type: 'integer' },
-  maxCharacters: { type: 'integer' },
-  canSell: { type: 'boolean' },
+  credits: { type: 'integer', minimum: 1 },
   isActive: { type: 'boolean' },
 };
 
 export default {
-  '/plans': { get: { tags: ['Plans'], summary: 'Gói đang bán (công khai)', responses: { 200: { description: 'mảng gói' } } } },
+  '/plans': { get: { tags: ['Plans'], summary: 'Gói đang bán (công khai)', description: 'Mỗi gói: { id, code, name, kind, priceVnd, credits }. kind `pack` = gói credit mua một lần (credit không hết hạn, cộng dồn; mua gói có phí lần đầu mở tài khoản Gia đình vĩnh viễn: 3 bé, 20 nhân vật, được đăng bán). kind `free` = gói Miễn phí, chỉ để hiển thị: tặng `credits` một lần khi đăng ký, không mua được. Gói credit không hoàn tiền.', responses: { 200: { description: 'mảng gói' } } } },
   '/plans/{id}': { get: { tags: ['Plans'], summary: 'Chi tiết gói', parameters: [path('id')], responses: { 200: { description: 'gói' }, 404: { description: 'Không có' } } } },
 
   '/payments/orders': {
@@ -25,7 +23,7 @@ export default {
     post: {
       tags: ['Payments'],
       summary: '[Parent] Yêu cầu hoàn tiền',
-      description: 'Trong `market.refund_window_days` (mặc định 3) ngày kể từ lúc trả. Đã gửi → 409; quá hạn / 0đ → 422. Doanh thu người bán của mục này được giữ lại tới khi Admin quyết.',
+      description: 'Trong `market.refund_window_days` (mặc định 3) ngày kể từ lúc trả. Chỉ cho truyện mua trên chợ: gói credit không hoàn (422). Đã gửi → 409; quá hạn / 0đ → 422. Doanh thu người bán của mục này được giữ lại tới khi Admin quyết.',
       security: bearer,
       parameters: [path('itemId')],
       requestBody: json(obj({ reason: { type: 'string', minLength: 10 } }, ['reason'])),
@@ -70,12 +68,12 @@ export default {
     },
   },
   '/admin/plans': {
-    get: { tags: ['Admin'], summary: '[Admin] Mọi gói (kể cả đã tắt) + số người đang dùng', security: bearer, responses: { 200: { description: '{ plans }' } } },
+    get: { tags: ['Admin'], summary: '[Admin] Mọi gói (kể cả đã tắt) + số lần đã bán', security: bearer, responses: { 200: { description: '{ plans: [{ id, code, name, kind, priceVnd, credits, isActive, sold }] }' } } },
     post: {
       tags: ['Admin'],
       summary: '[Admin] Tạo gói',
       security: bearer,
-      requestBody: json(obj({ code: { type: 'string', example: 'FAMILY_QUARTER' }, durationMonths: { type: 'integer', enum: [1, 12] }, ...planProps }, ['code', 'name', 'durationMonths', 'priceVnd', 'creditsPerMonth', 'maxChildren', 'maxCharacters'])),
+      requestBody: json(obj({ code: { type: 'string', example: 'CREDIT_100' }, ...planProps }, ['code', 'name', 'priceVnd', 'credits'])),
       responses: { 201: { description: '{ plan }' }, 409: { description: 'Trùng mã' } },
     },
   },
@@ -83,7 +81,7 @@ export default {
     put: {
       tags: ['Admin'],
       summary: '[Admin] Sửa gói',
-      description: 'Giá / credit mới áp dụng cho lần mua sau (đơn cũ đã chốt giá; kỳ đang chạy cấp theo gói hiện tại từ tháng kế tiếp). Gói FREE: giá luôn 0, không tắt được.',
+      description: 'Giá / credit mới áp dụng cho lần mua sau (đơn cũ đã chốt giá). Gói FREE: giá luôn 0, không tắt được; đổi `credits` = số credit tặng cho tài khoản đăng ký sau đó. Giới hạn bé / nhân vật theo hạng tài khoản sửa ở /admin/settings (limits.*).',
       security: bearer,
       parameters: [path('planId')],
       requestBody: json(obj(planProps)),
@@ -132,7 +130,7 @@ export default {
       description: 'Doanh thu gói, doanh thu truyện, phần người bán, hoa hồng, hoàn tiền, chuỗi theo ngày (giờ VN), chi phí AI (quy đổi theo finance.usd_vnd), lãi lỗ, tiền người bán đang giữ.',
       security: bearer,
       parameters: [query('range', { type: 'string', enum: ['today', '7d', '30d', '90d', 'year'] })],
-      responses: { 200: { description: '{ range, revenue, series, aiCost, pnl, newParents, activePaidSubscriptions, sellerFunds }' } },
+      responses: { 200: { description: '{ range, revenue, series, aiCost, pnl, newParents, packsSold: [{ plan, count }], familyAccounts, sellerFunds }' } },
     },
   },
   '/admin/finance/reconciliation': {

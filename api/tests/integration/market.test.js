@@ -48,20 +48,18 @@ after(async () => {
 
 const call = (token, method, path, body) => api.request(method, path, { token, body });
 
+/** Phu huynh moi co ky Mien phi; `code` khac FREE -> tai khoan Gia dinh (nhu da mua goi credit, duoc ban). */
 async function withPlan(code) {
   const f = await createParent();
   await prisma.wallet.create({ data: { userId: f.user.id } });
-  const plan = await prisma.plan.findUnique({ where: { code } });
-  await prisma.$transaction(async (tx) => {
-    const o = await tx.order.create({ data: { buyerId: f.user.id, subtotalVnd: 0n, totalVnd: 0n, items: { create: { itemType: 'plan', planId: plan.id, unitPriceVnd: 0n } } } });
-    await store.fulfillOrder(tx, o.id);
-  });
+  await prisma.$transaction((tx) => store.grantWelcomeCredit(tx, f.user.id));
+  if (code !== 'FREE') await prisma.user.update({ where: { id: f.user.id }, data: { familyUnlockedAt: new Date() } });
   return f;
 }
 
 /** Nguoi ban da duyet + mot truyen dang ban (published) gia `price`. */
 async function publishedListing(price) {
-  const s = await withPlan('FAMILY_MONTH');
+  const s = await withPlan('CREDIT_20');
   await prisma.sellerProfile.create({ data: { userId: s.user.id, displayName: `Người bán ${Date.now()}`, status: 'approved' } });
   const child = await createChild(s.user.id, 'Bin');
   const bin = await createCharacter(s.user.id, 'Bin', { childId: child.id });

@@ -4,7 +4,6 @@
 import { StatusCodes } from 'http-status-codes';
 import { prisma } from '../../config/index.js';
 import ApiError from '../../utils/ApiError.js';
-import { ensureFreeSubscription } from '../billing/billing.store.js';
 import { expireCredit } from '../wallets/creditLedger.js';
 import { earningKey, moveEarning, releaseKey, reversalKey } from '../wallets/earningLedger.js';
 import { SETTINGS_REGISTRY } from '../admin/lib/settingsRegistry.js';
@@ -28,10 +27,11 @@ const ITEM_INCLUDE = {
   refundRequest: true,
 };
 
-/** Item co the yeu cau hoan: don da tra, gia > 0, chua hoan, chua co yeu cau, con trong han. */
+/** Item co the yeu cau hoan: truyen (goi credit khong hoan), don da tra, gia > 0, chua hoan, chua co yeu cau, con trong han. */
 function refundableState(order, item, windowDays, now) {
   if (item.refundRequest) return { refundable: false, reason: 'requested' };
   if (item.status === 'refunded') return { refundable: false, reason: 'refunded' };
+  if (item.itemType === 'plan') return { refundable: false, reason: 'plan' };
   if (order.status !== 'paid' || !(Number(item.unitPriceVnd) > 0)) return { refundable: false, reason: 'not_paid' };
   const deadline = new Date(order.paidAt.getTime() + windowDays * DAY_MS);
   return now <= deadline ? { refundable: true, deadline } : { refundable: false, reason: 'expired', deadline };
@@ -89,6 +89,7 @@ export async function requestRefund(user, orderItemId, { reason }, { now = new D
       requested: 'Ba mẹ đã gửi yêu cầu hoàn tiền cho giao dịch này.',
       refunded: 'Giao dịch này đã được hoàn tiền.',
       not_paid: 'Chỉ hoàn tiền giao dịch đã thanh toán và có phí.',
+      plan: 'Gói credit không hoàn tiền.',
       expired: 'Đã quá thời hạn yêu cầu hoàn tiền.',
     };
     throw new ApiError(state.reason === 'requested' ? StatusCodes.CONFLICT : StatusCodes.UNPROCESSABLE_ENTITY, messages[state.reason]);
@@ -171,7 +172,8 @@ export async function listRefunds({ status = 'pending' } = {}) {
 }
 
 /**
- * Hoan quyen loi da giao: truyen -> thu hoi quyen doc, go khoi gia sach be, tru doanh thu; goi -> huy, ve Mien phi.
+ * Hoan quyen loi da giao: truyen -> thu hoi quyen doc, go khoi gia sach be, tru doanh thu; goi -> huy, ve Mien phi
+ * (chi con cho yeu cau hoan goi thang / nam mo truoc 2026-12-07; goi credit khong cho yeu cau hoan).
  * Chi thu hoi quyen doc do CHINH item nay cap: item mua trung (khong cap quyen) -> chi hoan tien, giu
  * nguyen quyen doc + bo dem cua don truoc.
  */
@@ -205,7 +207,6 @@ async function revokeDelivery(tx, item, buyerId, now) {
   if (sub?.status === 'active') {
     await expireCredit(tx, { userId: buyerId, key: `refund_expire:${item.id}`, refType: 'order_item', refId: item.id });
     await tx.subscription.update({ where: { id: sub.id }, data: { status: 'cancelled' } });
-    await ensureFreeSubscription(tx, buyerId, now);
   }
 }
 

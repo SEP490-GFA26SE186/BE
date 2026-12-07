@@ -56,12 +56,26 @@ export const SETTINGS_REGISTRY = {
   'moderation.audit_per_week': {
     group: 'moderation', label: 'Số truyện kiểm tra ngẫu nhiên mỗi tuần', unit: 'truyện', ...int(1, 50), default: 3,
   },
+  'limits.free_max_children': {
+    group: 'account', label: 'Số bé tối đa (tài khoản Miễn phí)', unit: 'bé', ...int(1, 20), default: 1,
+  },
+  'limits.free_max_characters': {
+    group: 'account', label: 'Số nhân vật tối đa (tài khoản Miễn phí)', unit: 'nhân vật', ...int(1, 200), default: 5,
+  },
+  'limits.family_max_children': {
+    group: 'account', label: 'Số bé tối đa (tài khoản Gia đình)', unit: 'bé', ...int(1, 20), default: 3,
+    hint: 'Tài khoản Gia đình = đã mua ít nhất một gói credit có phí (mở vĩnh viễn, kèm quyền đăng bán).',
+  },
+  'limits.family_max_characters': {
+    group: 'account', label: 'Số nhân vật tối đa (tài khoản Gia đình)', unit: 'nhân vật', ...int(1, 200), default: 20,
+  },
 };
 
 export const SETTING_GROUPS = {
   ai: 'Chi phí AI',
   market: 'Chợ truyện & hoàn tiền',
   moderation: 'Giám sát nội dung',
+  account: 'Quyền tài khoản',
 };
 
 /** Gia tri moi hop le? Tra thong bao loi tieng Viet, hoac null. `all` = gia tri hien tai moi khoa (rang buoc cheo). */

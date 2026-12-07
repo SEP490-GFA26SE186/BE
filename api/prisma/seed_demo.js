@@ -15,7 +15,7 @@ import 'dotenv/config';
 import bcrypt from 'bcryptjs';
 import { pathToFileURL } from 'node:url';
 import { PrismaClient } from '@prisma/client';
-import { ensureFreeSubscription } from '../src/modules/billing/billing.store.js';
+import { grantWelcomeCredit } from '../src/modules/billing/billing.store.js';
 import { checkpointTypeFor, scoreFor } from '../src/modules/question-templates/lib/templateRules.js';
 import { DEMO_STORIES, DEMO_CUSTOM_STORY, DEMO_TITLE_PREFIX } from './data/demo_stories.js';
 
@@ -264,8 +264,8 @@ export async function seedDemo(prisma) {
     const user = await upsertUser(prisma, u, passwordHash, kidExitPinHash);
     if (u.role === 'parent') {
       await grantDemoCredits(prisma, user.id);
-      // Goi Mien phi (rev8: moi phu huynh co mot dong subscriptions). Can seed plans truoc (db:seed).
-      await prisma.$transaction((tx) => ensureFreeSubscription(tx, user.id), { timeout: 20000 });
+      // Qua dang ky (tang mot lan; da co credit_grant thi bo qua). Can seed plans truoc (db:seed).
+      await prisma.$transaction((tx) => grantWelcomeCredit(tx, user.id), { timeout: 20000 });
       await ensureChildAndCharacters(prisma, user.id);
       await ensureDemoStories(prisma, user);
     }

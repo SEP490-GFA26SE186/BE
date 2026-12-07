@@ -47,13 +47,11 @@ router.post(
 );
 
 // Goi
+// Goi credit (mua mot lan); goi FREE: credits = qua dang ky (tang mot lan). Quyen tai khoan o /admin/settings (limits.*).
 const planFields = {
   name: z.string().trim().min(2).max(100),
   priceVnd: money,
-  creditsPerMonth: z.number().int().min(0).max(10_000),
-  maxChildren: z.number().int().min(1).max(20),
-  maxCharacters: z.number().int().min(1).max(200),
-  canSell: z.boolean(),
+  credits: z.number().int().min(1).max(10_000),
   isActive: z.boolean(),
 };
 router.get('/plans', ...only, ok(() => admin.listAdminPlans()));
@@ -65,8 +63,6 @@ router.post(
       body: z.object({
         ...planFields,
         code: z.string().trim().toUpperCase().regex(/^[A-Z0-9_]{2,40}$/, 'Mã gói gồm chữ in hoa, số, dấu _'),
-        durationMonths: z.union([z.literal(1), z.literal(12)], { errorMap: () => ({ message: 'Gói tháng (1) hoặc năm (12)' }) }),
-        canSell: z.boolean().default(false),
         isActive: z.boolean().default(true),
       }),
     }),

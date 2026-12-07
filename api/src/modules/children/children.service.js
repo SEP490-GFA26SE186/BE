@@ -11,13 +11,11 @@ import { buildConversation, buildEvidence, buildTrend } from './lib/eqJourney.js
 import { recommendTopics } from './lib/recommend.js';
 import { LAST_PORTRAIT_REQUEST } from '../characters/lib/portraitFailure.js';
 import { loadReportSettings } from '../pedagogy-settings/pedagogy-settings.service.js';
+import { loadAccess } from '../plans/plans.store.js';
 
 // Du phong khi DB cham: mac dinh 5 s cua Prisma co the khong du cho 4-5 truy van
 // (giong TX_OPTIONS cua module stories).
 const TX_OPTIONS = { timeout: 20000 };
-
-// Khong co goi dang hoat dong -> han muc cua goi Mien phi (plans.max_children).
-const DEFAULT_FREE_MAX_CHILDREN = 2;
 
 const CHILD_INCLUDE = {
   character: { include: { aiRequests: LAST_PORTRAIT_REQUEST } },
@@ -38,13 +36,8 @@ const findOwnChild = async (db, parentId, childId) => {
 const loadFormatted = async (db, childId) =>
   formatChild(await db.childProfile.findUnique({ where: { id: childId }, include: CHILD_INCLUDE }));
 
-const getMaxChildrenQuota = async (parentId) => {
-  const active = await prisma.subscription.findFirst({
-    where: { parentId, status: 'active', periodEnd: { gt: new Date() } },
-    include: { plan: { select: { maxChildren: true } } },
-  });
-  return active?.plan?.maxChildren ?? DEFAULT_FREE_MAX_CHILDREN;
-};
+// Han muc theo hang tai khoan (Mien phi / Gia dinh, platform_settings limits.*).
+const getMaxChildrenQuota = async (parentId) => (await loadAccess(prisma, parentId)).maxChildren;
 
 /**
  * Dat nhan vat dai dien cua be theo `appearance`:
@@ -82,7 +75,7 @@ const createChild = async (parentId, data) => {
   const currentCount = await prisma.childProfile.count({ where: { parentId, deletedAt: null } });
   if (currentCount >= maxAllowed) {
     throw ApiError.forbidden(
-      `You have reached the maximum limit of ${maxAllowed} child profiles for your current plan. Please upgrade to add more children.`,
+      `Tài khoản đã có tối đa ${maxAllowed} hồ sơ bé. Ba mẹ mua một gói credit để mở tài khoản Gia đình và thêm bé.`,
     );
   }
 

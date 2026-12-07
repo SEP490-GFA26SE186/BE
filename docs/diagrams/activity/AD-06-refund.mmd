@@ -5,7 +5,7 @@ title: "AD-06: After-sale - Refund"
 flowchart TB
   subgraph L_B["Buyer"]
     direction TB
-    a_req("Request refund for a paid item (within 3 days, once per item)")
+    a_req("Request refund for a paid story (within 3 days, once per item; credit packs are not refundable)")
   end
   subgraph L_S["System"]
     direction TB
@@ -13,10 +13,8 @@ flowchart TB
     d_open{{"How is the refund opened?"}}
     s_dup("Duplicate purchase detected: open refund request automatically")
     s_pending("Refund request = pending (seller earning not released meanwhile)")
-    d_type{{"Item type?"}}
     s_rejected("Refund rejected, access kept, write audit log")
     d_granted{{"This item granted access? (not a duplicate purchase)"}}
-    s_planref("Expire remaining credit, cancel subscription, fall back to Free plan")
     d_withdrew{{"Seller already withdrew this earning?"}}
     s_money("Money back only: the earlier purchase keeps access and seller earning")
     s_422("422: refund stays pending, admin settles with the seller manually")
@@ -40,16 +38,13 @@ flowchart TB
   d_approve -- "yes" --> a_transfer
   d_approve -- "no" --> a_reject
   a_reject --> s_rejected
-  a_transfer --> d_type
-  d_type -- "plan" --> s_planref
-  d_type -- "story" --> d_granted
+  a_transfer --> d_granted
   d_granted -- "no" --> s_money
   d_granted -- "yes" --> d_withdrew
   d_withdrew -- "yes" --> s_422
   d_withdrew -- "no" --> s_revoke
   s_revoke --> s_refunded
   s_money --> s_refunded
-  s_planref --> s_refunded
   s_refunded --> n_end
   s_422 --> n_end
   s_rejected --> n_end

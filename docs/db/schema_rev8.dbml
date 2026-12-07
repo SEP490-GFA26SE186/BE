@@ -298,6 +298,7 @@ Table users {
   last_login_at timestamptz
   is_active boolean [not null, default: true]
   ai_blocked_until timestamptz [note: 'Specialist tam khoa quyen dung AI (luong 7.6); NULL = khong khoa (2026-10-18)']
+  family_unlocked_at timestamptz [note: 'Lan dau mua goi credit co phi -> tai khoan Gia dinh vinh vien (gioi han limits.family_*, duoc dang ban). NULL = Mien phi (2026-12-07)']
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
   deleted_at timestamptz [note: 'soft delete']
@@ -919,13 +920,16 @@ Table plans {
   id uuid [pk, default: `gen_random_uuid()`]
   code varchar(40) [unique, not null]
   name varchar(100) [not null]
-  duration_months int [not null, note: '1 = goi thang, 12 = goi nam']
   price_vnd bigint [not null]
-  credits_per_month int [not null, note: 'cap moi thang, ke ca goi nam']
-  max_children int [not null]
-  max_characters int [not null]
-  can_sell boolean [not null, default: false]
+  credits int [not null, note: 'goi credit: cong vao vi khi mua; FREE: qua dang ky, tang mot lan. CHECK >= 0']
   is_active boolean [not null, default: true]
+
+  Note: '''
+  2026-12-07: bo goi thang / nam (duration_months, credits_per_month, max_children, max_characters, can_sell).
+  Goi credit mua mot lan, credit khong het han (cong don), khong hoan tien. Mua goi co phi lan dau -> users.family_unlocked_at.
+  Gioi han be / nhan vat theo hang tai khoan: platform_settings limits.free_* / limits.family_*.
+  FAMILY_MONTH / FAMILY_YEAR giu dong (is_active = false) cho don / ky cu.
+  '''
 }
 
 Table subscriptions {
@@ -944,12 +948,9 @@ Table subscriptions {
   }
 
   Note: '''
-  Tra truoc, gia han thu cong. Partial unique: UNIQUE (parent_id) WHERE status = active
-  Partial index: (next_credit_grant_at) WHERE status = active — cron cap credit
-  Cron hang ngay: toi next_credit_grant_at -> credit_expire phan con lai, credit_grant thang moi.
-  Nang goi giua ky: ky moi bat dau ngay, cap du credit goi moi, credit con lai giu mot lan.
-  Gia han (mua lai dung goi tra phi dang dung): period_end += duration_months, khong tao ky moi (2026-10-25).
-  Goi Mien phi cung la mot dong subscriptions.
+  2026-12-07: chi con lich su (goi thang / nam cu). Khong tao dong moi, cron khong doc; migration welcome_credit
+  dong moi ky active. Credit Mien phi = qua dang ky tang mot lan (ledger key welcome:<userId>).
+  Partial unique: UNIQUE (parent_id) WHERE status = active
   '''
 }
 

@@ -4,7 +4,7 @@ import { prisma } from '../../config/index.js';
 import { ApiError } from '../../utils/index.js';
 import tokenService from './token.service.js';
 import emailService from '../../services/email.service.js';
-import { ensureFreeSubscription } from '../billing/billing.store.js';
+import { grantWelcomeCredit } from '../billing/billing.store.js';
 import * as pinLimiter from './lib/kidPinLimiter.js';
 
 // Thoi gian cho toi thieu giua hai lan gui lai ma xac thuc email (tinh tu ma gan nhat, ke ca ma luc dang ky)
@@ -77,9 +77,8 @@ const register = async ({ username, email, password, fullName, phone }) => {
       },
     });
 
-    // rev8: goi Mien phi cung la mot dong subscriptions (cap credit thang dau). Thieu seed plans ->
-    // bo qua, GET /subscriptions/me dung goi du phong; cron khong cap credit cho tai khoan nay.
-    await ensureFreeSubscription(tx, user.id).catch((error) => console.warn('[auth] chua tao goi Mien phi:', error.message));
+    // Qua dang ky: tang FREE.credits mot lan (2026-12-07, khong con tang hang thang). Thieu seed plans -> bo qua.
+    await grantWelcomeCredit(tx, user.id).catch((error) => console.warn('[auth] chua tang credit dang ky:', error.message));
 
     return user;
   }, { timeout: 20000 });

@@ -71,6 +71,11 @@ export const platformSettingsData = [
   // mỗi phụ huynh mỗi ngày.
   { key: 'ai_cost.story_analysis', value: 0 },
   { key: 'limits.story_analysis_per_day', value: 30 },
+  // Quyen theo hang tai khoan (2026-12-07): Mien phi / Gia dinh (da mua goi credit co phi lan nao).
+  { key: 'limits.free_max_children', value: 1 },
+  { key: 'limits.free_max_characters', value: 5 },
+  { key: 'limits.family_max_children', value: 3 },
+  { key: 'limits.family_max_characters', value: 20 },
   // Giọng đọc kể truyện (spec TTS §5.2): preset VieNeu, Node luôn gửi tường minh. Đổi giọng làm
   // lệch vân tay mọi đoạn -> các truyện phải hoàn tất lại để đọc bằng giọng mới.
   { key: 'tts.voice', value: 'Kim Thanh' },

@@ -51,7 +51,7 @@ Trước khi sửa lớn một module: `git pull`, xem `git log -- <thư mục>`
 
 Code phải theo schema, không ngược lại. Trước khi dùng một field/relation, kiểm tra trong
 `schema.prisma`. **Đã bỏ khỏi schema — đừng đưa lại:** `role` của nhân vật, `coverImageKey` của
-story, bedtime, credit pack, notification, mô hình rẽ nhánh `storyChoice`, `vouchers` /
+story, bedtime, bảng `credit_packs` riêng (gói credit nằm luôn trong `plans`), notification, mô hình rẽ nhánh `storyChoice`, `vouchers` /
 `voucher_usages`, `cart_items` (mua từng truyện một), `prompt_templates` (prompt nằm trong `ai/`),
 `child_usage_sessions` và `daily_screen_time_minutes` (thời gian đọc tính từ `play_sessions`, không
 giới hạn phút), `eq_competency_stats` (báo cáo EQ tính thẳng từ `checkpoint_answers`), role
@@ -105,7 +105,7 @@ Route gắn ở `routes/v1/index.js`, base path `/api/v1`. Một prefix có th�
 | `sub-skills`, `question-templates` | Kỹ năng con là danh mục chuẩn CASEL: Specialist chỉ **điều chỉnh** (`PUT`: tên, mô tả, độ tuổi, bật/tắt; không thêm / xoá). Mẫu câu hỏi viết theo kỹ năng, có phiên bản nháp / ban hành + nhân bản (`POST /question-templates/:id/duplicate`; `lib/templateRules.js`: luật ban hành, `scoreFor`) |
 | `checkpoint-review`, `pedagogy-settings` | Specialist soát mẫu điểm dừng (`/checkpoint-review`: ok / gắn cờ loại khỏi điểm); tham số báo cáo (`/pedagogy/report-settings`) |
 | `bookshelf`, `kid` | Giá sách; Kid Mode (`/kid/*`, token `kid_session` qua `kidAuth`, chỉ dùng `req.kid`) |
-| `plans`, `billing` | Gói, subscription, checkout payOS (`/payments/plans/checkout`), webhook `/payments/payos/webhook`, chu kỳ gói |
+| `plans`, `billing` | Gói credit + quà đăng ký, hạng tài khoản Miễn phí / Gia đình (`plans/lib/access.js`), checkout payOS (`/payments/plans/checkout`), webhook `/payments/payos/webhook`, đóng đơn quá hạn |
 | `market` | Chợ truyện (`/market`), mua truyện, rút tiền người bán (`withdrawals.*`; Admin chuyển khoản tay rồi `mark-paid`) |
 | `publishing` | Đơn người bán + duyệt, đăng bán, hàng chờ kiểm duyệt (`/moderation/submissions`) |
 | `monitoring` | Báo cáo vi phạm, tự tạm gỡ, cảnh cáo / kháng nghị, kiểm tra ngẫu nhiên, cảnh báo dùng AI |
@@ -125,26 +125,29 @@ Quy ước:
   `admin/lib/settingsRegistry.js` (vd `market.seller_share_rate` 0.8, `market.earning_hold_days`,
   `market.refund_window_days`, `moderation.report_threshold`, `ai_cost.story_text.short|medium|long`,
   `ai_cost.character_portrait`, `ai_cost.scene_image`, `ai_cost.story_analysis` 0,
-  `limits.story_analysis_per_day` 30). Giá trị mặc
+  `limits.story_analysis_per_day` 30, `limits.free_max_children|free_max_characters|family_max_children|family_max_characters`
+  1/5/3/20). Giá trị mặc
   định seed ở `prisma/seed_platform_settings.js`.
 - **Đổi API thì cập nhật swagger trong cùng lần sửa**: `src/docs/swagger.js` và các file
   `src/docs/paths/*.paths.js`. Chuỗi trong swagger dùng escape `\n`, không xuống dòng thật.
 
 ## Quy tắc nghiệp vụ không được phá
 
-- **Credit chỉ đến từ gói.** Kỳ gói mới luôn qua `startPeriod` trong `billing/billing.store.js`
-  (đóng kỳ active cũ, tạo subscription có `nextCreditGrantAt`, ghi `credit_grant`). Đăng ký tài
-  khoản dùng `ensureFreeSubscription`. Luật chu kỳ (hàm thuần) ở `billing/lib/billing.js`: trả
-  trước, mỗi tháng cấp `credits_per_month`, credit dư hết hạn khi sang tháng, mua/nâng gói giữa kỳ
-  thì kỳ mới bắt đầu ngay và giữ credit còn lại một lần.
+- **Credit chỉ đến từ gói** (`plans`, đổi 2026-12-07: bỏ gói tháng / năm). Hai nguồn, đều trong
+  `billing/billing.store.js`: (1) **gói credit** mua một lần qua payOS → `deliverPack` cộng `plans.credits`
+  (key `pack:<orderItemId>`), lần đầu mua gói có phí đặt `users.family_unlocked_at` (tài khoản Gia đình
+  vĩnh viễn: giới hạn `limits.family_*`, được đăng bán; đọc qua `plans/plans.store.js` `loadAccess`, không
+  đọc từ gói); (2) **quà đăng ký**: `grantWelcomeCredit` tặng `FREE.credits` **một lần** (key `welcome:<userId>`),
+  không còn tặng hằng tháng; `subscriptions` chỉ còn lịch sử. Credit **không hết hạn, cộng dồn**. Gói credit
+  **không huỷ, không hoàn tiền**; gói FREE không mua được (422).
 - **`wallet_ledger` chỉ ghi thêm**, `idempotencyKey` duy nhất và tất định, `entryType` thuộc enum
   `LedgerEntryType`. Đổi số dư và ghi ledger trong cùng transaction, khoá ví bằng `FOR UPDATE`
   (`creditLedger.js`, `earningLedger.js`). Credit AI: hold → consume / release. Doanh thu
   người bán không bao giờ đổi thành credit.
 - **Thanh toán**: chỉ `fulfillOrder(tx, orderId)` (billing.store) chuyển `pending|expired → paid`
-  bằng `updateMany` có điều kiện rồi giao hàng (kỳ gói hoặc entitlement + doanh thu treo). Mua trùng
+  bằng `updateMany` có điều kiện rồi giao hàng (credit của gói hoặc entitlement + doanh thu treo). Mua trùng
   truyện đã có quyền → tự mở `refund_requests`. Client payOS ở `src/clients/payos.js`.
-- **Cron** chạy trong `src/worker.js` mỗi `BILLING_CYCLE_MINUTES` (mặc định 15): `runBillingCycle`,
+- **Cron** chạy trong `src/worker.js` mỗi `BILLING_CYCLE_MINUTES` (mặc định 15): `runBillingCycle` (chỉ còn đóng đơn quá hạn),
   `releaseDueEarnings`, `scheduleRandomAudits`. Mọi việc cron phải
   idempotent (hai worker cùng chạy không cấp trùng).
 - **Snapshot**: `order_items` (giá, tỉ lệ chia), `checkpoint_answers.skill_id/score` chép lúc phát
@@ -204,8 +207,9 @@ Quy ước:
 
 ## Còn mở (so với phiếu đăng ký capstone)
 
-Chưa chốt / chưa làm: giới hạn nhập sai PIN thoát Kid Mode (`auth.exitKidMode` chưa có), hạ gói /
-gia hạn cùng gói chưa rà, phiếu ghi giữ doanh thu 7 ngày nhưng seed để 3. Voucher, giỏ hàng, giới
+Chưa chốt / chưa làm: giới hạn nhập sai PIN thoát Kid Mode (`auth.exitKidMode` chưa có), phiếu ghi
+giữ doanh thu 7 ngày nhưng seed để 3. Gói tháng / năm đã đổi thành gói credit (2026-12-07) — cần
+cập nhật phiếu đăng ký / commitment (F-12) và chốt với GVHD. Voucher, giỏ hàng, giới
 hạn thời gian màn hình, cấu hình prompt đã bị bỏ khỏi schema — nhóm cần chốt với GVHD.
 Bản đăng bán chép tranh cảnh vẽ từ ngoại hình bé (PR #8): cần chốt có còn đúng "gỡ cá nhân hoá" không;
 bản sao dùng chung `imageKey` với truyện gốc nên nếu sau này xoá asset Cloudinary phải tính cả bản sao.

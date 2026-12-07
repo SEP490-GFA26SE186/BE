@@ -43,12 +43,12 @@ sequenceDiagram
       deactivate S
       S->>+DB: BEGIN, INSERT users (role parent), INSERT wallets
       DB-->>-S: user
-      S->>+BS: ensureFreeSubscription(tx, userId)
-      BS->>+DB: SELECT active subscription, SELECT FREE plan
-      DB-->>-BS: null, FREE plan
-      BS->>+DB: INSERT subscriptions (FREE) + grant first-month credit
-      DB-->>-BS: subscription
-      BS-->>-S: subscription
+      S->>+BS: grantWelcomeCredit(tx, userId)
+      BS->>+DB: SELECT FREE plan, any earlier credit_grant
+      DB-->>-BS: FREE plan (credits = 3), none
+      BS->>+DB: UPDATE wallets, INSERT wallet_ledger (credit_grant, key welcome:userId)
+      DB-->>-BS: ledger entry
+      BS-->>-S: balance (welcome credit, granted once)
       S->>+DB: COMMIT
       DB-->>-S: committed
       S->>+T: generateAuthTokens(user)

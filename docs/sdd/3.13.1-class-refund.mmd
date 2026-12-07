@@ -25,11 +25,6 @@ classDiagram
   class BillingStore {
     <<repository>>
     +fulfillOrder(tx, orderId) bool
-    +ensureFreeSubscription(tx, parentId) Subscription
-  }
-  class CreditLedger {
-    <<repository>>
-    +expireCredit(tx, userId, key) void
   }
   class EarningLedger {
     <<repository>>
@@ -76,12 +71,6 @@ classDiagram
     -UUID listingId
     -DateTime revokedAt
   }
-  class Subscription {
-    <<entity>>
-    -UUID id
-    -UUID orderItemId
-    -SubscriptionStatus status
-  }
   class AdminAuditLog {
     <<entity>>
     -UUID actorId
@@ -102,18 +91,14 @@ classDiagram
   }
 
   RefundRoutes --> RefundsService : uses
-  RefundsService ..> BillingStore : plan refund falls back to Free
-  RefundsService ..> CreditLedger : expire credit of refunded plan
   BillingStore ..> RefundRequest : duplicate purchase auto-request
   RefundsService ..> EarningLedger : earning_reversal
   RefundsService ..> PrismaClient : persists
   PrismaClient ..> RefundRequest
   PrismaClient ..> Entitlement : revoke (listing item)
-  PrismaClient ..> Subscription : cancel (plan item)
   PrismaClient ..> AdminAuditLog : refund.approved / refund.rejected
   Order "1" --> "1..*" OrderItem : items
   OrderItem "1" --> "0..1" RefundRequest : refund
   OrderItem "1" --> "0..1" Entitlement : listing item
-  OrderItem "1" --> "0..1" Subscription : plan item
   RefundRequest --> RequestStatus
   OrderItem --> OrderItemStatus
