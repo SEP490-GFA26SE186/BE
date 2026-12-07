@@ -126,6 +126,11 @@ Enum ai_request_status {
   blocked
 }
 
+Enum ai_violation_source {
+  keyword [note: 'BE chan tu khoa (blocked_keywords) truoc khi goi AI']
+  ai_blocked [note: 'chinh AI chan noi dung: ai_requests.status = blocked']
+}
+
 Enum seller_status {
   pending
   approved
@@ -297,7 +302,8 @@ Table users {
   email_verified_at timestamptz
   last_login_at timestamptz
   is_active boolean [not null, default: true]
-  ai_blocked_until timestamptz [note: 'Specialist tam khoa quyen dung AI (luong 7.6); NULL = khong khoa (2026-10-18)']
+  ai_blocked_until timestamptz [note: 'Tam khoa quyen dung AI (luong 7.6): Specialist khoa tay, hoac tu khoa khi du so lan vi pham (ai_violations, 2026-12-07); NULL = khong khoa']
+  ai_violations_reset_at timestamptz [note: 'Chi dem ai_violations sau moc nay; dat khi tu khoa va khi Specialist khoa / mo khoa (2026-12-07)']
   family_unlocked_at timestamptz [note: 'Lan dau mua goi credit co phi -> tai khoan Gia dinh vinh vien (gioi han limits.family_*, duoc dang ban). NULL = Mien phi (2026-12-07)']
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
@@ -823,6 +829,29 @@ Table ai_requests {
   '''
 }
 
+Table ai_violations {
+  id uuid [pk, default: `gen_random_uuid()`]
+  user_id uuid [not null]
+  source ai_violation_source [not null]
+  request_type ai_request_type [not null, note: 'buoc dang dung AI khi bi chan']
+  ai_request_id uuid [unique, note: 'source = ai_blocked: luot AI bi chan (unique -> finalize lai khong ghi trung)']
+  keyword varchar(100) [note: 'source = keyword: tu khoa da khop']
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (user_id, created_at)
+  }
+
+  Note: '''
+  Moi lan noi dung phu huynh bi chan khi dung AI (2026-12-07). Chi ghi them.
+  Dem theo user_id trong platform_settings moderation.ai_violation_window_hours (24) gio, tinh tu
+  max(dau cua so, users.ai_violations_reset_at); du moderation.ai_violation_limit (5) -> users.ai_blocked_until =
+  now + moderation.ai_block_days (1) ngay, ghi admin_audit_logs 'ai.auto_block' (actor = chinh phu huynh).
+  Sua chu trong editor (truyen tu viet) bi chan tu khoa thi KHONG tinh (khong dung AI).
+  CHECK: source <> 'keyword' OR keyword IS NOT NULL
+  '''
+}
+
 
 // ---------------------------------------------------------------------------
 // 6. MARKETPLACE
@@ -1275,6 +1304,8 @@ Ref: play_sessions.story_id > stories.id [delete: restrict]
 Ref: play_sessions.current_page_id > story_pages.id [delete: set null]
 
 Ref: ai_requests.user_id > users.id [delete: restrict]
+Ref: ai_violations.user_id > users.id [delete: restrict]
+Ref: ai_violations.ai_request_id - ai_requests.id [delete: set null]
 Ref: ai_requests.story_id > stories.id [delete: set null]
 Ref: ai_requests.page_id > story_pages.id [delete: set null]
 Ref: ai_requests.character_id > characters.id [delete: set null]
@@ -1363,6 +1394,7 @@ TableGroup learning {
 
 TableGroup ai {
   ai_requests
+  ai_violations
 }
 
 TableGroup marketplace {

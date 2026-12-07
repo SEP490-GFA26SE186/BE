@@ -187,7 +187,7 @@ export async function updateSetting(admin, key, value) {
 // Nhat ky
 // ---------------------------------------------------------------------------
 
-const ACTION_PREFIXES = ['account', 'plan', 'price_tier', 'setting', 'refund', 'withdrawal', 'appeal', 'strike', 'listing', 'report', 'audit', 'reconcile'];
+const ACTION_PREFIXES = ['account', 'plan', 'price_tier', 'setting', 'refund', 'withdrawal', 'appeal', 'strike', 'listing', 'report', 'review', 'ai', 'audit', 'reconcile'];
 
 export async function listAuditLogs({ action, actorId, page = 1, limit = 30 } = {}) {
   const where = { ...(action && action !== 'all' && { action: { startsWith: `${action}.` } }), ...(actorId && { actorId }) };

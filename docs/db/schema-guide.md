@@ -11,7 +11,7 @@ và nhật ký. File DBML: `schema_rev8.dbml` — dán vào dbdiagram.io để x
 | **Thư viện nội dung** (10) | Specialist/Admin chuẩn bị sẵn gì? | `topics`, `eq_sub_skills`, `question_templates` | `eq_skills`, `question_template_versions`, `topic_sub_skills`, `backgrounds`, `ui_audio_assets`, `blocked_keywords`, `checklist_items` |
 | **Truyện** (8) | Một truyện gồm những gì? | `stories`, `story_pages`, `story_checkpoints` | `story_characters`, `story_scenes`, `checkpoint_options`, `narration_clips`, `bookshelf_items` |
 | **Học** (2) | Trẻ đã trả lời gì, mức EQ ra sao? | `play_sessions`, `checkpoint_answers` | (mức độ tính trực tiếp từ `checkpoint_answers`) |
-| **AI** (1) | Đã gọi AI bao nhiêu, tốn bao nhiêu? | `ai_requests` | (prompt nằm trong dịch vụ ai/) |
+| **AI** (2) | Đã gọi AI bao nhiêu, tốn bao nhiêu? Ai hay bị chặn nội dung? | `ai_requests` | `ai_violations` (mỗi lần nội dung bị chặn; đủ 5 lần / 24 giờ → tự khoá AI 1 ngày). Prompt nằm trong dịch vụ ai/ |
 | **Chợ truyện** (6) | Truyện nào đang bán, ai đã mua, đánh giá ra sao? | `listings`, `entitlements`, `product_reviews` | `seller_profiles`, `price_tiers` |
 | **Tiền** (10) | Ai trả bao nhiêu, ví còn bao nhiêu? | `orders`, `order_items`, `subscriptions`, `wallets`, `wallet_ledger` | `plans`, `refund_requests`, `webhook_logs`, `withdrawal_requests`, `platform_settings` |
 | **Kiểm duyệt** (7) | Ai duyệt, ai bị báo cáo, ai làm gì? | `moderation_reviews`, `content_reports` | `review_checklist_results`, `review_page_views`, `creator_strikes`, `strike_appeals`, `admin_audit_logs` |
@@ -108,6 +108,7 @@ DBML không diễn tả được; đã ghi trong `Note` của từng bảng, t�
 - `product_reviews`: `rating BETWEEN 1 AND 5`
 - `checkpoint_answers`: `attempts BETWEEN 1 AND 2`
 - `topics`, `eq_sub_skills`: `age_min <= age_max`
+- `ai_violations`: `source <> keyword OR keyword IS NOT NULL`
 
 **Validator ở tầng service** (khác bảng, CHECK không làm được)
 - `eq_sub_skills`: danh mục CASEL cố định — không thêm / xoá qua API (chỉ tắt), không đổi `skill_id` / `code` / `casel_text_en`; `product_reviews.tags`: không trùng, chỉ thẻ cho chọn (dedupe khi ghi); `topic_sub_skills`: 1–3 kỹ năng con cùng năng lực với topic.

@@ -13,6 +13,8 @@ import { findGenerationNameIssues } from './lib/preflight.js';
 import { loadOwnedStory, loadStoryForRead } from './stories.access.js';
 import { TX_OPTIONS, loadNameContextForStory } from './stories.service.js';
 import { finalizeFailure } from './stories.generation.store.js';
+import { currentAiViolationStatus } from '../monitoring/aiViolations.store.js';
+import { formatAiViolation } from '../monitoring/lib/aiViolations.js';
 
 export { STALE_AFTER_MS };
 
@@ -219,7 +221,12 @@ export async function getGeneration(user, storyId, { now = new Date() } = {}) {
     // Doc lai: ke ca khi worker vua thang (finalizeFailure tra false) thi van tra trang thai that.
     request = await prisma.aiRequest.findUniqueOrThrow({ where: { id: request.id } });
   }
-  return toGeneration(request);
+  const generation = toGeneration(request);
+  // AI chan noi dung = mot lan vi pham: kem so lan con lai / thoi diem mo khoa de Web canh bao.
+  if (request.status === 'blocked') {
+    generation.aiViolation = formatAiViolation(await currentAiViolationStatus(prisma, user.id, { now }));
+  }
+  return generation;
 }
 
 /** Bang gia AI viet truyen cho trang tao truyen: moi do dai -> so trang, so diem dung, credit. */

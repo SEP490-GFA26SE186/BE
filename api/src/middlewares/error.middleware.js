@@ -37,7 +37,7 @@ const errorConverter = (err, _req, _res, next) => {
  */
 // eslint-disable-next-line no-unused-vars
 const errorHandler = (err, _req, res, _next) => {
-  const { statusCode, message, errors } = err;
+  const { statusCode, message, errors, details } = err;
 
   const response = {
     success: false,
@@ -46,6 +46,10 @@ const errorHandler = (err, _req, res, _next) => {
 
   if (errors && errors.length > 0) {
     response.errors = errors;
+  }
+  // Du lieu co cau truc kem loi (vd. `details.aiViolation`: so lan vi pham AI con lai)
+  if (details && typeof details === 'object') {
+    response.details = details;
   }
 
   // Stack trace is logged to server console below, hidden from client response

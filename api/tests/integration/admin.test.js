@@ -200,6 +200,13 @@ test('tai chinh: tong quan co doanh thu / hoa hong / lai lo; doi soat vi khop, s
 
   const logs = (await call(admin.token, 'GET', '/admin/audit-logs?action=reconcile')).body.data.logs;
   assert.equal(logs[0].action, 'reconcile.fix_counters');
+
+  // Thao tac cua Specialist (chan AI, an danh gia) cung loc duoc.
+  const filters = (await call(admin.token, 'GET', '/admin/audit-logs')).body.data.prefixes;
+  for (const p of ['withdrawal', 'ai', 'review']) assert.ok(filters.includes(p), p);
+  await prisma.adminAuditLog.create({ data: { actorId: admin.user.id, action: 'ai.block', targetType: 'user', targetId: admin.user.id } });
+  const ai = (await call(admin.token, 'GET', '/admin/audit-logs?action=ai')).body.data.logs;
+  assert.ok(ai.length >= 1 && ai.every((l) => l.action.startsWith('ai.')));
 });
 
 // ---------------------------------------------------------------------------

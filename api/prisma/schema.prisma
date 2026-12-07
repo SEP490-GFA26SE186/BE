@@ -134,6 +134,14 @@ enum AiRequestType {
   @@map("ai_request_type")
 }
 
+/// Nguon vi pham: BE chan tu khoa truoc khi goi AI | chinh AI chan (ai_requests.status = blocked)
+enum AiViolationSource {
+  keyword
+  ai_blocked
+
+  @@map("ai_violation_source")
+}
+
 enum AiRequestStatus {
   queued
   processing
@@ -361,6 +369,8 @@ model User {
   lastLoginAt     DateTime? @map("last_login_at") @db.Timestamptz()
   isActive        Boolean   @default(true) @map("is_active")
   aiBlockedUntil  DateTime? @map("ai_blocked_until") @db.Timestamptz()
+  /// Moc dem lai vi pham AI: chi tinh ai_violations sau moc nay (dat khi tu khoa / Specialist khoa, mo khoa)
+  aiViolationsResetAt DateTime? @map("ai_violations_reset_at") @db.Timestamptz()
   /// Lan dau mua goi credit co phi -> mo vinh vien quyen Gia dinh (so be / nhan vat, dang ban)
   familyUnlockedAt DateTime? @map("family_unlocked_at") @db.Timestamptz()
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz()
@@ -381,6 +391,7 @@ model User {
   blockedKeywordsCreated    BlockedKeyword[]          @relation("KeywordCreator")
   stories                   Story[]
   aiRequests                AiRequest[]
+  aiViolations              AiViolation[]
   sellerProfile             SellerProfile?            @relation("SellerUser")
   sellerProfilesReviewed    SellerProfile[]           @relation("SellerReviewer")
   entitlements              Entitlement[]
@@ -1015,11 +1026,32 @@ model AiRequest {
   checkpoint StoryCheckpoint? @relation(fields: [checkpointId], references: [id], onDelete: SetNull)
   scene      StoryScene?      @relation(fields: [sceneId], references: [id], onDelete: SetNull)
   character  Character?       @relation(fields: [characterId], references: [id], onDelete: SetNull)
+  violation  AiViolation?
 
   @@index([userId, createdAt])
   @@index([storyId])
   @@index([createdAt])
   @@map("ai_requests")
+}
+
+/// Moi lan noi dung phu huynh bi chan khi dung AI (chi ghi them). Du `moderation.ai_violation_limit` lan
+/// trong `moderation.ai_violation_window_hours` gio -> tu dat users.ai_blocked_until (2026-12-07).
+model AiViolation {
+  id          String            @id @default(uuid()) @db.Uuid
+  userId      String            @map("user_id") @db.Uuid
+  source      AiViolationSource
+  requestType AiRequestType     @map("request_type")
+  /// source = ai_blocked: luot AI bi chan (unique -> worker finalize lai khong ghi trung)
+  aiRequestId String?           @unique @map("ai_request_id") @db.Uuid
+  /// source = keyword: tu khoa bi chan da khop (luu nguyen van de Specialist xem)
+  keyword     String?           @db.VarChar(100)
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz()
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Restrict)
+  aiRequest AiRequest? @relation(fields: [aiRequestId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@map("ai_violations")
 }
 
 // =============================================================================

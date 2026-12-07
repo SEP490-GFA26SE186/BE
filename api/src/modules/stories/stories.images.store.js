@@ -11,6 +11,7 @@ import { consumeCredit, releaseCredit } from '../wallets/creditLedger.js';
 import { formatErrorMessage } from './lib/generationStatus.js';
 import { tokenizeNames } from './lib/names.js';
 import { TX_OPTIONS } from './stories.service.js';
+import { recordAiViolation } from '../monitoring/aiViolations.store.js';
 
 export const IMAGE_COST_KEYS = {
   [AI_JOB.CHARACTER_PORTRAIT]: 'ai_cost.character_portrait',
@@ -172,6 +173,10 @@ export async function finalizeImageFailure(db, { aiRequestId, status, code, mess
     }
     if (request.creditsCharged > 0) {
       await releaseCredit(tx, { userId: request.userId, amount: request.creditsCharged, aiRequestId });
+    }
+    // AI chan noi dung tranh / chan dung -> mot vi pham (du nguong tu khoa AI).
+    if (status === 'blocked') {
+      await recordAiViolation(tx, { userId: request.userId, source: 'ai_blocked', requestType: request.requestType, aiRequestId });
     }
     return request;
   }, TX_OPTIONS);

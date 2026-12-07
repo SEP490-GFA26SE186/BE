@@ -126,7 +126,11 @@ const storiesPaths = {
         '`limits.story_analysis_per_day` lượt/ngày (mặc định 30). Lời kể được thay tên thật bằng token trước khi gửi AI. ' +
         'AI tìm khoảnh khắc khó (`momentSummary`) hoặc, nếu không có, thêm một tình tiết nhỏ (`seedEvent`), và chọn 1–2 kỹ năng con ' +
         'trong danh mục đang dùng (`position` 1 = kỹ năng chính). "Đổi kỹ năng": gửi lại kèm `subSkillIds` → token mới. ' +
-        'Chữ trả về đã thay tên thật. Gửi `analysisToken` vào `POST /stories` với `entry = family`.',
+        'Chữ trả về đã thay tên thật. Gửi `analysisToken` vào `POST /stories` với `entry = family`.\n\n' +
+        '**Vi phạm (2026-12-07):** lời kể có từ khoá chặn, hoặc AI từ chối nội dung, là một lần vi phạm. Lỗi 422 kèm ' +
+        '`details.aiViolation = { count, limit, remaining, windowHours, blockDays, blockedUntil }` và message nói lần thứ mấy / còn mấy lần. ' +
+        'Đủ `moderation.ai_violation_limit` lần (mặc định 5) trong `moderation.ai_violation_window_hours` giờ (24) → tự khoá quyền dùng AI ' +
+        '`moderation.ai_block_days` ngày (1): lần đó vẫn 422 nhưng `blockedUntil` có giá trị; các lần sau 403.',
       security: bearer,
       requestBody: {
         required: true,
@@ -168,7 +172,7 @@ const storiesPaths = {
         }),
         400: err('Dữ liệu không hợp lệ'),
         403: err('Không phải phụ huynh, hoặc quyền dùng AI đang tạm khoá'),
-        422: err('Lời kể có từ khoá chặn / tên con chưa là nhân vật, hoặc kỹ năng đã chọn chưa dùng được'),
+        422: err('Lời kể có từ khoá chặn hoặc AI từ chối nội dung (kèm `details.aiViolation`) / tên con chưa là nhân vật / kỹ năng đã chọn chưa dùng được'),
         429: err('Quá số lượt phân tích trong ngày'),
         502: err('AI lỗi: "Chưa phân tích được, thử lại"'),
       },
@@ -652,7 +656,9 @@ Giữ \`ai_cost.scene_image\` credit và vẽ lại cảnh (kể cả đã có t
         `${OWNER}\nTrả \`{ generation }\`: yêu cầu AI sinh chữ mới nhất của truyện, hoặc \`null\` nếu chưa sinh lần nào. ` +
         '`errorCode` và `errorMessage` được tách từ chuỗi lưu dạng `<CODE>: <message>` (`null` khi không lỗi). ' +
         'Job `queued`/`processing` quá 10 phút được coi là kẹt và được dọn ngay khi gọi endpoint này (hoàn credit, `failed`).\n\n' +
-        '`status`: `queued` · `processing` · `succeeded` · `failed` · `blocked` (`SAFETY_BLOCKED`, `FORBIDDEN_TERM_DETECTED`).',
+        '`status`: `queued` · `processing` · `succeeded` · `failed` · `blocked` (`SAFETY_BLOCKED`, `FORBIDDEN_TERM_DETECTED`).\n\n' +
+        '`blocked` là một lần vi phạm: kèm `aiViolation = { count, limit, remaining, windowHours, blockDays, blockedUntil }` ' +
+        '(`blockedUntil` khác null = vừa bị tự khoá quyền dùng AI).',
       security: bearer,
       parameters: [idParam],
       responses: {
