@@ -15,6 +15,12 @@ const vnd = (v) => (v == null ? null : Number(v));
 const conflict = (m) => new ApiError(StatusCodes.CONFLICT, m);
 const unprocessable = (m) => new ApiError(StatusCodes.UNPROCESSABLE_ENTITY, m);
 
+// Nhat ky Admin (loc "Rut tien" = prefix `withdrawal.` o admin.service listAuditLogs).
+const audit = (tx, actorId, action, w, afterState) =>
+  tx.adminAuditLog.create({
+    data: { actorId, action, targetType: 'withdrawal_request', targetId: w.id, beforeState: { status: w.status, amountVnd: vnd(w.amountVnd), sellerId: w.sellerId }, afterState },
+  });
+
 const formatWithdrawal = (w) => ({
   id: w.id,
   amountVnd: vnd(w.amountVnd),
@@ -181,6 +187,7 @@ export async function markWithdrawalPaid(admin, id, { bankTransactionRef } = {},
       userId: w.sellerId, entryType: 'withdrawal_paid', amount: -w.amountVnd,
       delta: { earningLockedVnd: -w.amountVnd }, key: `withdraw_paid:${w.id}`, refType: 'withdrawal', refId: w.id,
     });
+    await audit(tx, admin.id, 'withdrawal.mark_paid', w, { status: 'paid', bankTransactionRef: bankTransactionRef?.trim() || null });
     return true;
   }, TX);
   if (!paid) throw conflict('Yêu cầu không còn ở trạng thái chờ chuyển khoản.');
@@ -192,7 +199,12 @@ export async function rejectWithdrawal(admin, id, { reason }, { now = new Date()
   const w = await prisma.withdrawalRequest.findUnique({ where: { id } });
   if (!w) throw ApiError.notFound('Không tìm thấy yêu cầu rút tiền.');
   if (!['requested', 'processing'].includes(w.status)) throw conflict('Chỉ từ chối được yêu cầu đang chờ chuyển khoản.');
-  await prisma.$transaction((tx) => release(tx, w, 'rejected', { by: admin.id, reason: reason.trim(), now }), TX);
+  const rejected = await prisma.$transaction(async (tx) => {
+    const ok = await release(tx, w, 'rejected', { by: admin.id, reason: reason.trim(), now });
+    if (ok) await audit(tx, admin.id, 'withdrawal.reject', w, { status: 'rejected', reason: reason.trim() });
+    return ok;
+  }, TX);
+  if (!rejected) throw conflict('Chỉ từ chối được yêu cầu đang chờ chuyển khoản.');
   return { withdrawal: formatWithdrawal(await prisma.withdrawalRequest.findUnique({ where: { id } })) };
 }
 

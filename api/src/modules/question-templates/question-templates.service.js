@@ -1,7 +1,7 @@
 // Mau cau hoi (question_templates) co phien ban: ban published bat bien, sua = tao/ghi ban nhap moi.
 import { prisma } from '../../config/index.js';
 import ApiError from '../../utils/ApiError.js';
-import { assertVersionComplete, draftDefaults } from './lib/templateRules.js';
+import { assertVersionComplete, draftDefaults, DEFAULT_QUESTION_MAX_WORDS } from './lib/templateRules.js';
 import { CASEL_URL } from '../../../prisma/data/casel.js';
 
 const SCORES = ['constructiveScore', 'avoidantScore', 'impulsiveScore'];
@@ -154,7 +154,10 @@ const publish = async (user, id) => {
   if (!t) throw ApiError.notFound('Không tìm thấy mẫu câu hỏi.');
   const draft = t.versions.find((v) => v.status === 'draft');
   if (!draft) throw ApiError.conflict('Mẫu không có bản nháp để ban hành.');
-  assertVersionComplete(t.answerFormat, formatVersion(draft));
+  // Cung gioi han ma ai/ dung khi kiem cau hoi diem dung (limits.question_max_words).
+  const setting = await prisma.platformSetting.findUnique({ where: { key: 'limits.question_max_words' }, select: { value: true } });
+  const questionMaxWords = Number.isInteger(setting?.value) && setting.value > 0 ? setting.value : DEFAULT_QUESTION_MAX_WORDS;
+  assertVersionComplete(t.answerFormat, formatVersion(draft), { questionMaxWords });
   const res = await prisma.questionTemplateVersion.updateMany({
     where: { id: draft.id, status: 'draft' },
     data: { status: 'published', publishedBy: user.id, publishedAt: new Date() },

@@ -33,10 +33,10 @@ const register = async ({ username, email, password, fullName, phone }) => {
 
   if (existingUser) {
     if (existingUser.email.toLowerCase() === normalizedEmail) {
-      throw ApiError.conflict('Email is already registered');
+      throw ApiError.conflict('Email này đã được đăng ký, ba mẹ đăng nhập nhé');
     }
     if (existingUser.username.toLowerCase() === normalizedUsername.toLowerCase()) {
-      throw ApiError.conflict('Username is already taken');
+      throw ApiError.conflict('Tên đăng nhập đã có người dùng');
     }
   }
 

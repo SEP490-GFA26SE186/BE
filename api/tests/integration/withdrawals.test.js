@@ -91,6 +91,8 @@ test('Admin chuyen khoan tay: thay so tai khoan day du -> danh dau da chuyen -> 
   const stored = await prisma.withdrawalRequest.findUnique({ where: { id: withdrawal.id } });
   assert.deepEqual([stored.bankTransactionRef, stored.handledBy], ['FT2610240001', admin.user.id]);
   assert.equal((await call(admin.token, 'POST', `/admin/withdrawals/${withdrawal.id}/mark-paid`)).status, 409, 'khong tru hai lan');
+  const logs = await prisma.adminAuditLog.findMany({ where: { targetId: withdrawal.id } });
+  assert.deepEqual(logs.map((l) => [l.action, l.actorId, l.afterState.bankTransactionRef]), [['withdrawal.mark_paid', admin.user.id, 'FT2610240001']], 'ghi nhat ky dung 1 lan');
 
   const w = await wallet(s.user.id);
   assert.deepEqual([w.earningAvailableVnd, w.earningLockedVnd], [0n, 0n]);
@@ -110,6 +112,8 @@ test('Admin tu choi bat buoc ly do -> tra tien; khong tu choi yeu cau da chuyen;
   assert.equal(rejected.body.data.withdrawal.status, 'rejected');
   assert.equal(rejected.body.data.withdrawal.rejectReason, 'Sai tên chủ tài khoản');
   assert.equal((await wallet(b.user.id)).earningAvailableVnd, 70000n);
+  const rejectLog = await prisma.adminAuditLog.findMany({ where: { targetId: wb.id } });
+  assert.deepEqual(rejectLog.map((l) => [l.action, l.afterState.reason]), [['withdrawal.reject', 'Sai tên chủ tài khoản']]);
   assert.equal((await call(admin.token, 'POST', `/admin/withdrawals/${wb.id}/mark-paid`)).status, 409);
 
   const c = await readySeller(60000);

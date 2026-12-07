@@ -8,11 +8,23 @@ const ROLES = ['constructive', 'avoidant', 'impulsive'];
 const blank = (v) => v == null || String(v).trim() === '';
 const num = (v) => (v == null ? NaN : Number(v));
 
+// Dem "tieng" giong ai/app/core/text_utils.py count_words: tach theo khoang trang, bo dau cau dung rieng;
+// token {NVx} tinh la 1 tieng.
+export const countWords = (text) =>
+  String(text ?? '').split(/\s+/).filter((p) => /\{NV\d+\}/.test(p) || /[\p{L}\p{N}]/u.test(p)).length;
+
+/** Gioi han mac dinh = limits.question_max_words cua seed (AI tu choi cau hoi dai hon). */
+export const DEFAULT_QUESTION_MAX_WORDS = 15;
+
 /** Tra ve danh sach ten truong con thieu / sai (rong = day du). */
-const missingFields = (format, v) => {
+const missingFields = (format, v, { questionMaxWords = DEFAULT_QUESTION_MAX_WORDS } = {}) => {
   const missing = [];
   // page_setup / hint_guidance khong con bat buoc: AI tu suy ra (spec family-story §4.2).
   for (const f of ['questionFrame', 'rationale']) if (blank(v[f])) missing.push(f);
+  // Khung cau hoi gan nhu thanh cau hoi that cho be -> qua dai thi AI sinh loi CHECKPOINT_TEXT_TOO_LONG.
+  // Cac *Desc la mo ta huong dan cho AI (khong phai chu be doc) nen khong gioi han theo option_max_words.
+  const qWords = countWords(v.questionFrame);
+  if (qWords > questionMaxWords) missing.push(`questionFrame (${qWords} tiếng, tối đa ${questionMaxWords})`);
   const prompts = (v.parentPrompts ?? []).filter((p) => !blank(p));
   if (prompts.length < 1 || prompts.length > 3) missing.push('parentPrompts (1-3 câu)');
 
@@ -42,9 +54,9 @@ export const draftDefaults = (format, referenceUrl) => ({
   referenceUrl,
 });
 
-/** Nem 422 liet ke cac truong thieu neu phien ban chua du de ban hanh. */
-export const assertVersionComplete = (format, version) => {
-  const missing = missingFields(format, version ?? {});
+/** Nem 422 liet ke cac truong thieu neu phien ban chua du de ban hanh. `limits.questionMaxWords` tu platform_settings. */
+export const assertVersionComplete = (format, version, limits) => {
+  const missing = missingFields(format, version ?? {}, limits);
   if (missing.length) {
     throw new ApiError(StatusCodes.UNPROCESSABLE_ENTITY, `Chưa đủ để ban hành, thiếu hoặc sai: ${missing.join(', ')}.`, missing);
   }

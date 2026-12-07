@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { assertVersionComplete, checkpointTypeFor, scoreFor } from '../../src/modules/question-templates/lib/templateRules.js';
+import { assertVersionComplete, checkpointTypeFor, countWords, scoreFor } from '../../src/modules/question-templates/lib/templateRules.js';
 
 const common = { questionFrame: '{NV1} đang thấy thế nào?', pageSetup: 'Bé đứng một mình', parentPrompts: ['Con nghĩ sao?', 'Vì sao vậy?'], rationale: 'Gọi tên cảm xúc.' };
 const role = { ...common, constructiveDesc: 'a', avoidantDesc: 'b', impulsiveDesc: 'c', constructiveScore: 1, avoidantScore: 0.5, impulsiveScore: 0 };
@@ -37,6 +37,23 @@ test('assertVersionComplete: thieu truong -> 422 liet ke ten truong', () => {
   assert.equal(e2.statusCode, 422);
   for (const f of ['questionFrame', 'parentPrompts', 'rationale']) assert.match(e2.message, new RegExp(f));
   for (const f of ['pageSetup', 'hintGuidance']) assert.doesNotMatch(e2.message, new RegExp(f));
+});
+
+test('countWords: dem tieng nhu ai/ (token {NVx} = 1, bo dau cau dung rieng)', () => {
+  assert.equal(countWords('{NV1} thấy việc này khó quá. {NV1} sẽ làm gì?'), 10);
+  assert.equal(countWords('  Con — nghĩ ... sao?  '), 3);
+  assert.equal(countWords(null), 0);
+});
+
+test('assertVersionComplete: khung cau hoi qua question_max_words -> 422 (LIB-04)', () => {
+  const long = Array.from({ length: 16 }, () => 'tiếng').join(' ');
+  const e = code(() => assertVersionComplete('role_choice', { ...role, questionFrame: long }));
+  assert.equal(e.statusCode, 422);
+  assert.match(e.message, /questionFrame \(16 tiếng, tối đa 15\)/);
+  assertVersionComplete('role_choice', { ...role, questionFrame: long.split(' ').slice(0, 15).join(' ') });
+  assert.equal(code(() => assertVersionComplete('role_choice', { ...role, questionFrame: 'một hai ba' }, { questionMaxWords: 2 })).statusCode, 422);
+  // Mo ta phuong an la huong dan cho AI: dai van ban hanh duoc.
+  assertVersionComplete('role_choice', { ...role, constructiveDesc: Array.from({ length: 30 }, () => 'chữ').join(' ') });
 });
 
 test('assertVersionComplete: page_setup / hint_guidance tuy chon, 1 cau goi y du (spec family-story §4.2)', () => {
