@@ -83,3 +83,9 @@ test('payOS: orderCode so nguyen an toan; noi dung <= 9 ky tu (tai khoan khong l
   assert.equal(payosDescription(code).length, 9);
   assert.match(payosDescription(code), /^SW\d{7}$/);
 });
+
+test('payosDescription: orderCode dai -> "SW" + 7 so cuoi; dung 7 so (bien) -> giu nguyen; ngan -> khong dem them', () => {
+  assert.equal(payosDescription(1792233434123), 'SW3434123');
+  assert.equal(payosDescription(1234567), 'SW1234567');
+  assert.equal(payosDescription(123), 'SW123');
+});

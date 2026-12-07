@@ -1,5 +1,5 @@
 import { hasTestDb } from './_db.js';
-import { test, before, after } from 'node:test';
+import { test, before, after, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { prisma, createParent, createChild, createCharacter, getSeededTopic, startServer } from './_fixtures.js';
 
@@ -318,4 +318,116 @@ test('bao cao EQ: muc theo ky nang con tu luot doc dau (luot doc lai khong tinh)
   assert.equal(overview.status, 200, JSON.stringify(overview.body));
   assert.equal(overview.body.data.eqReport.competencies.length, 5);
   assert.equal((await api.request('GET', `/children/${f.child.id}/eq-journey`, { token: (await createParent()).token })).status, 404);
+});
+
+// ---------------------------------------------------------------------------
+// Report 5: dau vao bi tu choi / thieu quyen, chuyen trang thai thoat Kid Mode.
+// ---------------------------------------------------------------------------
+const exitKid = (kid, pin) => api.request('POST', '/auth/kid-mode/exit', { token: kid, body: { pin } });
+
+test('gia sach: truyen cua phu huynh khac / be cua phu huynh khac -> 404, khong them gi', { skip }, async () => {
+  const f = await setup();
+  const g = await setup();
+  const otherStory = await api.request('POST', '/bookshelf', { token: f.token, body: { childId: f.child.id, storyId: g.story.id } });
+  assert.equal(otherStory.status, 404, JSON.stringify(otherStory.body));
+  const otherChild = await api.request('POST', '/bookshelf', { token: f.token, body: { childId: g.child.id, storyId: f.story.id } });
+  assert.equal(otherChild.status, 404, JSON.stringify(otherChild.body));
+  assert.equal(await prisma.bookshelfItem.count({ where: { storyId: { in: [f.story.id, g.story.id] } } }), 0);
+});
+
+test('vao Kid Mode: be cua phu huynh khac -> 404; childId sai dinh dang -> 400', { skip }, async () => {
+  const f = await setup();
+  const g = await setup();
+  const res = await api.request('POST', '/auth/kid-mode/enter', { token: f.token, body: { childId: g.child.id } });
+  assert.equal(res.status, 404, JSON.stringify(res.body));
+  assert.equal((await api.request('POST', '/auth/kid-mode/enter', { token: f.token, body: { childId: 'abc' } })).status, 400);
+});
+
+test('vao Kid Mode: chua dat PIN thoat -> 403', { skip }, async () => {
+  const { user, token } = await createParent();
+  const child = await createChild(user.id, 'Na');
+  const res = await api.request('POST', '/auth/kid-mode/enter', { token, body: { childId: child.id } });
+  assert.equal(res.status, 403, JSON.stringify(res.body));
+});
+
+test('doc truyen: diem dung khong thuoc truyen -> 404; tra loi sau khi da ket thuc luot doc -> 409', { skip }, async () => {
+  const f = await setup();
+  await addToShelf(f);
+  const kid = await enterKid(f);
+  const { session } = (await api.request('POST', '/kid/sessions', { token: kid, body: { storyId: f.story.id } })).body.data;
+  const answer = (body) => api.request('POST', `/kid/sessions/${session.id}/answers`, { token: kid, body });
+  assert.equal((await answer({ checkpointId: '00000000-0000-4000-8000-000000000000', emotion: 'angry' })).status, 404);
+  assert.equal((await api.request('POST', `/kid/sessions/${session.id}/complete`, { token: kid })).status, 200);
+  const late = await answer({ checkpointId: f.emo.id, emotion: 'angry' });
+  assert.equal(late.status, 409, JSON.stringify(late.body));
+  assert.equal((await answersOf(session.id)).length, 0);
+});
+
+test('thoat Kid Mode: PIN sai dinh dang (3 so, 7 so, co chu) -> 400, khong tinh lan sai', { skip }, async () => {
+  const f = await setup();
+  const kid = await enterKid(f);
+  for (const pin of ['123', '1234567', '12a4']) {
+    assert.equal((await exitKid(kid, pin)).status, 400, `pin=${pin}`);
+  }
+  const wrong = await exitKid(kid, '9999');
+  assert.equal(wrong.status, 401);
+  assert.equal(wrong.body.errors[0].attemptsLeft, 4, 'PIN sai dinh dang khong bi tinh vao 5 lan');
+});
+
+test('thoat Kid Mode: PIN sai -> 401 con 4 lan; PIN dung -> 200 tra token phu huynh, token Kid Mode het dung', { skip }, async () => {
+  const f = await setup();
+  const kid = await enterKid(f);
+  const wrong = await exitKid(kid, '0000');
+  assert.equal(wrong.status, 401, JSON.stringify(wrong.body));
+  assert.equal(wrong.body.errors[0].attemptsLeft, 4);
+  const ok = await exitKid(kid, '1234');
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.ok(ok.body.data.tokens.access?.token ?? ok.body.data.tokens.accessToken ?? ok.body.data.tokens, 'co token phu huynh moi');
+  assert.equal((await api.request('GET', '/kid/me', { token: kid })).status, 401, 'token Kid Mode da dung de thoat');
+});
+
+test('thoat Kid Mode: Unlocked -> Locked: sai 5 lan -> 429; PIN dung trong luc khoa van 429', { skip }, async () => {
+  const f = await setup();
+  const kid = await enterKid(f);
+  for (let i = 1; i <= 4; i += 1) assert.equal((await exitKid(kid, '0000')).status, 401);
+  const fifth = await exitKid(kid, '0000');
+  assert.equal(fifth.status, 429, JSON.stringify(fifth.body));
+  assert.equal(fifth.body.errors[0].retryAfterSeconds, 900);
+  assert.equal((await exitKid(kid, '1234')).status, 429, 'dang khoa: PIN dung cung bi chan');
+});
+
+test('thoat Kid Mode: Locked -> Unlocked sau 15 phut: PIN dung -> 200', { skip }, async () => {
+  const f = await setup();
+  const kid = await enterKid(f);
+  mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  try {
+    for (let i = 1; i <= 5; i += 1) await exitKid(kid, '0000');
+    mock.timers.tick(14 * 60_000);
+    assert.equal((await exitKid(kid, '1234')).status, 429, 'phut 14: van khoa');
+    mock.timers.tick(60_000 + 1000);
+    const ok = await exitKid(kid, '1234');
+    assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('bao cao EQ: be chua doc lan nao -> 200, 5 nang luc chua co muc, khong bang chung', { skip }, async () => {
+  const { user, token } = await createParent();
+  const child = await createChild(user.id, 'Su');
+  const res = await api.request('GET', `/children/${child.id}/eq-journey`, { token });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const j = res.body.data;
+  assert.equal(j.competencies.length, 5);
+  assert.ok(j.competencies.every((c) => c.level == null), 'chua co cau cham -> khong hien muc');
+  assert.deepEqual(j.evidence, []);
+  assert.deepEqual(j.conversation, []);
+});
+
+test('bao cao EQ: be cua phu huynh khac -> 404; ma be sai dinh dang -> 400', { skip }, async () => {
+  const { user } = await createParent();
+  const child = await createChild(user.id, 'Su');
+  const other = await createParent();
+  assert.equal((await api.request('GET', `/children/${child.id}/eq-journey`, { token: other.token })).status, 404);
+  assert.equal((await api.request('GET', '/children/abc/eq-journey', { token: other.token })).status, 400);
 });
