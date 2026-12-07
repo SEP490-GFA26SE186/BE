@@ -24,12 +24,12 @@
  */
 import bcrypt from 'bcryptjs';
 import { PrismaClient } from '@prisma/client';
-import { ensureFreeSubscription, fulfillOrder, loadMarketSettings } from '../src/modules/billing/billing.store.js';
+import { fulfillOrder, grantWelcomeCredit, loadMarketSettings } from '../src/modules/billing/billing.store.js';
 import { expireCredit } from '../src/modules/wallets/creditLedger.js';
 import { releaseDueEarnings } from '../src/modules/wallets/earningLedger.js';
 import { loadReadiness } from '../src/modules/stories/stories.narration.store.js';
 import { settingError } from '../src/modules/admin/lib/settingsRegistry.js';
-import { FREE_PLAN_CODE, newOrderCode } from '../src/modules/billing/lib/billing.js';
+import { newOrderCode } from '../src/modules/billing/lib/billing.js';
 
 const args = process.argv.slice(2);
 const apply = args.includes('--apply');
@@ -81,7 +81,7 @@ async function upsertDemoParent(u, hashes) {
   };
   const user = await prisma.user.upsert({ where: { email: u.email }, update: data, create: { email: u.email, ...data } });
   await prisma.wallet.upsert({ where: { userId: user.id }, update: {}, create: { userId: user.id } });
-  await prisma.$transaction((tx) => ensureFreeSubscription(tx, user.id), TX);
+  await prisma.$transaction((tx) => grantWelcomeCredit(tx, user.id), TX);
   if (!existing) step(`tao tai khoan ${u.email}`);
   return user;
 }
@@ -274,13 +274,9 @@ async function ensureUnplayedStories(seller) {
 // 5. Kiem tra con lai ------------------------------------------------------------
 async function reportOthers(seller) {
   console.log('\n[5] Kiem tra khac');
-  const sub = await prisma.subscription.findFirst({ where: { parentId: seller.id, status: 'active' }, include: { plan: true } });
-  if (!sub || sub.plan.code === FREE_PLAN_CODE) warn.push(`${SELLER_EMAIL} dang o goi Mien phi: DS-01a can goi Gia dinh.`);
-  else {
-    const left = Math.floor((sub.periodEnd - Date.now()) / DAY_MS);
-    console.log(`  goi ${sub.plan.code} con ${left} ngay (het ${sub.periodEnd.toISOString().slice(0, 10)})`);
-    if (left < 7) todo.push(`Goi ${sub.plan.code} cua ${SELLER_EMAIL} con ${left} ngay — gia han truoc buoi demo.`);
-  }
+  // Goi credit (2026-12-07): khong con han goi; chi can tai khoan Gia dinh (da mua goi credit) de dang ban.
+  if (!seller.familyUnlockedAt) warn.push(`${SELLER_EMAIL} chua la tai khoan Gia dinh: DS-02a can mua mot goi credit truoc.`);
+  else console.log(`  tai khoan Gia dinh tu ${seller.familyUnlockedAt.toISOString().slice(0, 10)}`);
   const wallet = await prisma.wallet.findUnique({ where: { userId: seller.id } });
   console.log(`  credit ${SELLER_EMAIL}: ${wallet?.creditBalance ?? 0}`);
 

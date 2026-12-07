@@ -49,25 +49,34 @@ after(async () => {
 async function parentWithFree() {
   const f = await createParent();
   await prisma.wallet.create({ data: { userId: f.user.id } });
-  await prisma.$transaction((tx) => store.ensureFreeSubscription(tx, f.user.id));
+  await prisma.$transaction((tx) => store.grantWelcomeCredit(tx, f.user.id));
   return f;
 }
 const balance = async (userId) => (await prisma.wallet.findUnique({ where: { userId } })).creditBalance;
-const activeSub = (userId) => prisma.subscription.findFirst({ where: { parentId: userId, status: 'active' }, include: { plan: true } });
 
-test('goi Mien phi: co ngay mot dong subscriptions + 3 credit thang dau', { skip }, async () => {
+test('qua dang ky: tang 3 credit mot lan, khong tao subscriptions; goi lai khong tang them', { skip }, async () => {
   const f = await parentWithFree();
-  assert.equal((await activeSub(f.user.id)).plan.code, 'FREE');
   assert.equal(await balance(f.user.id), 3);
-  await prisma.$transaction((tx) => store.ensureFreeSubscription(tx, f.user.id));
+  assert.equal(await prisma.subscription.count({ where: { parentId: f.user.id } }), 0);
+  await prisma.$transaction((tx) => store.grantWelcomeCredit(tx, f.user.id));
   assert.equal(await balance(f.user.id), 3, 'goi lai khong cap them');
 });
 
-test('mua goi: link payOS dung so tien / noi dung 9 ky tu; tra tien -> goi moi + credit, credit cu giu', { skip }, async () => {
+test('dang ky qua API -> co 3 credit qua dang ky', { skip }, async () => {
+  const u = `w${Date.now()}`;
+  const res = await api.request('POST', '/auth/register', { body: { email: `${u}@test.local`, username: u, fullName: 'Ba Test', password: 'Password123!' } });
+  assert.equal(res.status, 201, JSON.stringify(res.body));
+  const user = await prisma.user.findUnique({ where: { email: `${u}@test.local` } });
+  assert.equal(await balance(user.id), 3);
+});
+
+const familyAt = async (userId) => (await prisma.user.findUnique({ where: { id: userId }, select: { familyUnlockedAt: true } })).familyUnlockedAt;
+
+test('mua goi credit: link payOS dung so tien / noi dung 9 ky tu; tra tien -> cong credit (cong don) + mo Gia dinh', { skip }, async () => {
   const payos = fakePayos();
   setPayosClient(payos);
   const f = await parentWithFree();
-  const res = await api.request('POST', '/payments/plans/checkout', { token: f.token, body: { planId: plans.FAMILY_MONTH.id } });
+  const res = await api.request('POST', '/payments/plans/checkout', { token: f.token, body: { planId: plans.CREDIT_20.id } });
   assert.equal(res.status, 201, JSON.stringify(res.body));
   const { order, checkoutUrl } = res.body.data;
   assert.equal(order.status, 'pending');
@@ -77,20 +86,20 @@ test('mua goi: link payOS dung so tien / noi dung 9 ky tu; tra tien -> goi moi +
   assert.ok(req.description.length <= 9);
   assert.match(req.returnUrl, new RegExp(`orderId=${order.id}$`));
 
-  // Chua tra: van pending, chua doi goi
+  // Chua tra: van pending, chua cong credit, chua Gia dinh
   let got = await api.request('GET', `/payments/orders/${order.id}`, { token: f.token });
   assert.equal(got.body.data.order.status, 'pending');
-  assert.equal((await activeSub(f.user.id)).plan.code, 'FREE');
+  assert.equal(await balance(f.user.id), 3);
+  assert.equal(await familyAt(f.user.id), null);
 
   payos.state.status.set(req.orderCode, { status: 'PAID', amountPaid: 49000 });
   got = await api.request('GET', `/payments/orders/${order.id}`, { token: f.token });
   assert.equal(got.body.data.order.status, 'paid');
-  const sub = await activeSub(f.user.id);
-  assert.equal(sub.plan.code, 'FAMILY_MONTH');
-  assert.equal(await balance(f.user.id), 3 + 20, 'credit Mien phi con lai duoc giu mot lan');
-  assert.equal(await prisma.subscription.count({ where: { parentId: f.user.id, status: 'active' } }), 1);
+  assert.equal(await balance(f.user.id), 3 + 20, 'credit Mien phi giu nguyen, cong 20');
+  assert.ok(await familyAt(f.user.id));
+  assert.equal(await prisma.subscription.count({ where: { parentId: f.user.id } }), 0, 'mua goi khong tao subscriptions');
 
-  // Hoi lai / webhook trung: khong cap them
+  // Hoi lai / webhook trung: khong cong them
   await api.request('GET', `/payments/orders/${order.id}`, { token: f.token });
   const hook = await api.request('POST', '/payments/payos/webhook', {
     body: { code: '00', desc: 'success', success: true, data: { orderCode: req.orderCode, amount: 49000, code: '00', reference: `FT${req.orderCode}` }, signature: 'ok' },
@@ -98,15 +107,39 @@ test('mua goi: link payOS dung so tien / noi dung 9 ky tu; tra tien -> goi moi +
   assert.equal(hook.status, 200);
   assert.equal(hook.body.data.processed, false);
   assert.equal(await balance(f.user.id), 23);
+
+  const me = (await api.request('GET', '/subscriptions/me', { token: f.token })).body.data;
+  assert.deepEqual([me.tier, me.creditBalance, me.limits.canSell], ['family', 23, true]);
+});
+
+test('mua lai goi credit -> cong don, ngay mo Gia dinh giu lan dau; goi Mien phi khong mua duoc (422)', { skip }, async () => {
+  const payos = fakePayos();
+  setPayosClient(payos);
+  const f = await parentWithFree();
+  const pay = async (plan) => {
+    const res = await api.request('POST', '/payments/plans/checkout', { token: f.token, body: { planId: plan.id } });
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    const req = payos.state.created.at(-1);
+    payos.state.status.set(req.orderCode, { status: 'PAID', amountPaid: Number(plan.priceVnd) });
+    assert.equal((await api.request('GET', `/payments/orders/${res.body.data.order.id}`, { token: f.token })).body.data.order.status, 'paid');
+  };
+  await pay(plans.CREDIT_20);
+  const first = await familyAt(f.user.id);
+  await pay(plans.CREDIT_60);
+  assert.equal(await balance(f.user.id), 3 + 20 + 60);
+  assert.equal((await familyAt(f.user.id)).getTime(), first.getTime());
+
+  const free = await api.request('POST', '/payments/plans/checkout', { token: f.token, body: { planId: plans.FREE.id } });
+  assert.equal(free.status, 422, JSON.stringify(free.body));
 });
 
 test('webhook: sai chu ky -> khong giao hang (van 200, co log); dung chu ky -> giao hang', { skip }, async () => {
   const payos = fakePayos();
   setPayosClient(payos);
   const f = await parentWithFree();
-  const { order } = (await api.request('POST', '/payments/plans/checkout', { token: f.token, body: { planId: plans.FAMILY_YEAR.id } })).body.data;
+  const { order } = (await api.request('POST', '/payments/plans/checkout', { token: f.token, body: { planId: plans.CREDIT_60.id } })).body.data;
   const orderCode = payos.state.created[0].orderCode;
-  const body = (signature, amount = 490000) => ({ code: '00', desc: 'success', success: true, data: { orderCode, amount, code: '00', reference: `FT${orderCode}` }, signature });
+  const body = (signature, amount = 119000) => ({ code: '00', desc: 'success', success: true, data: { orderCode, amount, code: '00', reference: `FT${orderCode}` }, signature });
 
   const forged = await api.request('POST', '/payments/payos/webhook', { body: body('forged') });
   assert.equal(forged.status, 200);
@@ -120,7 +153,7 @@ test('webhook: sai chu ky -> khong giao hang (van 200, co log); dung chu ky -> g
 
   const good = await api.request('POST', '/payments/payos/webhook', { body: body('ok') });
   assert.equal(good.body.data.processed, true);
-  assert.equal((await activeSub(f.user.id)).plan.code, 'FAMILY_YEAR');
+  assert.equal(await balance(f.user.id), 3 + 60);
 
   // Request thu cua payOS luc dang ky URL: orderCode khong co -> 200, khong loi
   const probe = await api.request('POST', '/payments/payos/webhook', { body: { ...body('ok'), data: { orderCode: 123, amount: 3000, code: '00' } } });
@@ -128,93 +161,36 @@ test('webhook: sai chu ky -> khong giao hang (van 200, co log); dung chu ky -> g
   assert.equal(probe.body.data.reason, 'unknown_order');
 });
 
-test('huy tren payOS -> don cancelled, goi khong doi', { skip }, async () => {
+test('huy tren payOS -> don cancelled, khong cong credit, khong mo Gia dinh', { skip }, async () => {
   const payos = fakePayos();
   setPayosClient(payos);
   const f = await parentWithFree();
-  const { order } = (await api.request('POST', '/payments/plans/checkout', { token: f.token, body: { planId: plans.FAMILY_MONTH.id } })).body.data;
+  const { order } = (await api.request('POST', '/payments/plans/checkout', { token: f.token, body: { planId: plans.CREDIT_20.id } })).body.data;
   payos.state.status.set(payos.state.created[0].orderCode, { status: 'CANCELLED', amountPaid: 0 });
   const got = await api.request('GET', `/payments/orders/${order.id}`, { token: f.token });
   assert.equal(got.body.data.order.status, 'cancelled');
-  assert.equal((await activeSub(f.user.id)).plan.code, 'FREE');
+  assert.equal(await balance(f.user.id), 3);
+  assert.equal(await familyAt(f.user.id), null);
 });
 
-test('chu ky goi: goi thang het ky -> credit het han, ve Mien phi; goi nam giua ky -> cap thang moi', { skip }, async () => {
+test('cron: khong con tang credit hang thang (credit giu nguyen, quyen Gia dinh giu nguyen); van dong don qua han', { skip }, async () => {
   const f = await parentWithFree();
-  const now = new Date();
   await prisma.$transaction(async (tx) => {
     const o = await tx.order.create({
-      data: { buyerId: f.user.id, subtotalVnd: 49000n, totalVnd: 49000n, payosOrderCode: BigInt(Date.now()), items: { create: { itemType: 'plan', planId: plans.FAMILY_MONTH.id, unitPriceVnd: 49000n } } },
+      data: { buyerId: f.user.id, subtotalVnd: 49000n, totalVnd: 49000n, payosOrderCode: BigInt(Date.now()), items: { create: { itemType: 'plan', planId: plans.CREDIT_20.id, unitPriceVnd: 49000n } } },
     });
-    await store.fulfillOrder(tx, o.id, { now: new Date(now.getTime() - 40 * 864e5) });
+    await store.fulfillOrder(tx, o.id, { now: new Date(Date.now() - 60 * 864e5) });
   });
-  assert.equal(await balance(f.user.id), 23);
-  const r = await store.runBillingCycle(prisma, now);
-  assert.ok(r.expired >= 1);
-  assert.equal((await activeSub(f.user.id)).plan.code, 'FREE');
-  assert.equal(await balance(f.user.id), 3, 'credit cu het han, cap 3 credit Mien phi');
-  await store.runBillingCycle(prisma, now);
-  assert.equal(await balance(f.user.id), 3, 'chay lai khong cap trung');
-
-  const y = await parentWithFree();
-  await prisma.$transaction(async (tx) => {
-    const o = await tx.order.create({
-      data: { buyerId: y.user.id, subtotalVnd: 490000n, totalVnd: 490000n, payosOrderCode: BigInt(Date.now() + 7), items: { create: { itemType: 'plan', planId: plans.FAMILY_YEAR.id, unitPriceVnd: 490000n } } },
-    });
-    await store.fulfillOrder(tx, o.id, { now: new Date(now.getTime() - 35 * 864e5) });
+  const stale = await prisma.order.create({
+    data: { buyerId: f.user.id, subtotalVnd: 49000n, totalVnd: 49000n, payosOrderCode: BigInt(Date.now()) + 7n, expiresAt: new Date(Date.now() - 60_000), items: { create: { itemType: 'plan', planId: plans.CREDIT_20.id, unitPriceVnd: 49000n } } },
   });
-  await prisma.wallet.update({ where: { userId: y.user.id }, data: { creditBalance: 23 } }); // chi de de doc
-  await store.runBillingCycle(prisma, now);
-  assert.equal((await activeSub(y.user.id)).plan.code, 'FAMILY_YEAR');
-  assert.equal(await balance(y.user.id), 20, 'thang moi: credit du het han, cap 20');
-});
-
-// Ngay 31 -> moc cap thang 2 la 30/11 (thang 11 khong co ngay 31). Truoc day moc nay bi tinh la "thang 0",
-// trung key cap luc mua -> khong cap ma van het han credit cu (CI do ngay 05/12/2026). Ngay co dinh, khong phu
-// thuoc ngay chay test.
-test('chu ky goi: goi nam mua ngay 31 -> thang sau van cap credit, moc ke tiep 31/12', { skip }, async () => {
-  const y = await parentWithFree();
-  const bought = new Date('2026-10-31T13:00:00Z');
-  await prisma.$transaction(async (tx) => {
-    const o = await tx.order.create({
-      data: { buyerId: y.user.id, subtotalVnd: 490000n, totalVnd: 490000n, payosOrderCode: BigInt(Date.now() + 11), items: { create: { itemType: 'plan', planId: plans.FAMILY_YEAR.id, unitPriceVnd: 490000n } } },
-    });
-    await store.fulfillOrder(tx, o.id, { now: bought });
-  });
-  await prisma.wallet.update({ where: { userId: y.user.id }, data: { creditBalance: 23 } });
-  const sub = await activeSub(y.user.id);
-  assert.equal(sub.nextCreditGrantAt.toISOString(), '2026-11-30T13:00:00.000Z');
-
-  await store.runBillingCycle(prisma, new Date('2026-12-05T13:00:00Z'));
-  assert.equal(await balance(y.user.id), 20, 'thang 2: credit du het han, cap 20');
-  assert.equal((await activeSub(y.user.id)).nextCreditGrantAt.toISOString(), '2026-12-31T13:00:00.000Z');
-});
-
-test('gia han: mua lai dung goi dang dung -> cong them thoi han vao ngay het han, khong tao ky moi, khong cap credit them', { skip }, async () => {
-  const payos = fakePayos();
-  setPayosClient(payos);
-  const f = await parentWithFree();
-  const pay = async () => {
-    const res = await api.request('POST', '/payments/plans/checkout', { token: f.token, body: { planId: plans.FAMILY_MONTH.id } });
-    assert.equal(res.status, 201, JSON.stringify(res.body));
-    const req = payos.state.created.at(-1);
-    payos.state.status.set(req.orderCode, { status: 'PAID', amountPaid: 49000 });
-    const got = await api.request('GET', `/payments/orders/${res.body.data.order.id}`, { token: f.token });
-    assert.equal(got.body.data.order.status, 'paid');
-  };
-  await pay();
-  const first = await activeSub(f.user.id);
-  const credits = await balance(f.user.id);
-
-  await pay(); // gia han
-  const renewed = await activeSub(f.user.id);
-  assert.equal(renewed.id, first.id, 'cung mot ky, khong tao moi');
-  assert.equal(renewed.periodStart.getTime(), first.periodStart.getTime());
-  const expected = new Date(first.periodEnd);
-  expected.setUTCMonth(expected.getUTCMonth() + 1);
-  assert.equal(renewed.periodEnd.toISOString().slice(0, 10), expected.toISOString().slice(0, 10), 'het han + 1 thang');
-  assert.equal(await balance(f.user.id), credits, 'credit thang toi cap theo lich, khong cap ngay');
-  assert.equal(await prisma.subscription.count({ where: { parentId: f.user.id, status: 'active' } }), 1);
+  const r = await store.runBillingCycle(prisma, new Date(Date.now() + 90 * 864e5)); // 3 thang sau
+  assert.ok(r.ordersExpired >= 1);
+  assert.equal((await prisma.order.findUnique({ where: { id: stale.id } })).status, 'expired');
+  assert.equal(await balance(f.user.id), 23, 'khong tang, khong het han');
+  assert.ok(await familyAt(f.user.id), 'khong mua them van la Gia dinh');
+  const me = (await api.request('GET', '/subscriptions/me', { token: f.token })).body.data;
+  assert.deepEqual([me.tier, me.limits.maxChildren, me.limits.maxCharacters], ['family', 3, 20]);
 });
 
 test('lich su credit: dong cap credit kem ten goi, dong giu / hoan credit AI kem ten truyen; moi nhat truoc, phan trang', { skip }, async () => {
@@ -237,8 +213,18 @@ test('lich su credit: dong cap credit kem ten goi, dong giu / hoan credit AI kem
   assert.deepEqual(entries.map((e) => e.entryType), ['credit_release', 'credit_hold', 'credit_grant'], 'bo dong consume, moi nhat truoc');
   assert.deepEqual(entries[1].context, { kind: 'ai', requestType: 'story_text', storyTitle: 'Bin đi học', characterName: null });
   assert.equal(entries[1].amount, -1);
-  assert.equal(entries[2].context.kind, 'plan');
+  assert.deepEqual(entries[2].context, { kind: 'welcome' });
   assert.equal(pagination.total, 3);
   const page2 = await api.request('GET', '/subscriptions/me/credit-history?page=2&limit=2', { token: f.token });
   assert.deepEqual(page2.body.data.entries.map((e) => e.entryType), ['credit_grant']);
+
+  // Mua goi credit -> dong cong credit kem ten goi (kind 'pack')
+  await prisma.$transaction(async (tx) => {
+    const o = await tx.order.create({
+      data: { buyerId: f.user.id, subtotalVnd: 49000n, totalVnd: 49000n, payosOrderCode: BigInt(Date.now()) * 10n, items: { create: { itemType: 'plan', planId: plans.CREDIT_20.id, unitPriceVnd: 49000n } } },
+    });
+    await store.fulfillOrder(tx, o.id);
+  });
+  const top = (await api.request('GET', '/subscriptions/me/credit-history?limit=1', { token: f.token })).body.data.entries[0];
+  assert.deepEqual([top.entryType, top.amount, top.context], ['credit_grant', 20, { kind: 'pack', planName: plans.CREDIT_20.name }]);
 });

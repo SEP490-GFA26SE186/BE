@@ -1,7 +1,7 @@
 // Doc / ghi goi, don, ky cap credit (rev8). `tx` la transaction client Prisma.
-import { expireCredit, grantCredit } from '../wallets/creditLedger.js';
+import { grantCredit } from '../wallets/creditLedger.js';
 import { recordEarning } from '../wallets/earningLedger.js';
-import { FREE_PLAN_CODE, addMonths, cycleAction, monthsBetween, newPeriod } from './lib/billing.js';
+import { FREE_PLAN_CODE } from './lib/billing.js';
 
 const TX = { timeout: 20000 };
 
@@ -54,8 +54,10 @@ async function deliverListing(tx, { buyerId, item, now }) {
   }
 }
 
-const grantKey = (subId, month) => `grant:${subId}:${month}`;
-const expireKey = (subId, month) => `expire:${subId}:${month}`;
+/** Key cong credit cua mot lan mua goi (moi order_item mot lan). */
+export const packKey = (orderItemId) => `pack:${orderItemId}`;
+/** Key qua dang ky (moi tai khoan mot lan). */
+export const welcomeKey = (userId) => `welcome:${userId}`;
 
 async function freePlan(tx) {
   const plan = await tx.plan.findUnique({ where: { code: FREE_PLAN_CODE } });
@@ -63,27 +65,34 @@ async function freePlan(tx) {
   return plan;
 }
 
-/** Tao ky moi cho `plan` + cap credit thang dau. Ky dang active (neu co) chuyen `status`. */
-async function startPeriod(tx, { parentId, plan, orderItemId = null, now, replacedStatus }) {
-  await tx.subscription.updateMany({ where: { parentId, status: 'active' }, data: { status: replacedStatus } });
-  const sub = await tx.subscription.create({
-    data: { parentId, planId: plan.id, orderItemId, status: 'active', ...newPeriod(plan, now) },
-  });
-  await grantCredit(tx, { userId: parentId, amount: plan.creditsPerMonth, key: grantKey(sub.id, 0), refId: sub.id });
-  return sub;
+/**
+ * Qua dang ky: tang `FREE.credits` mot lan (dang ky moi, seed). Khong co ky / gia han hang thang.
+ * Goi lai khong tang them (key welcome:<userId>); tai khoan cu da tung duoc cap credit (ky Mien phi
+ * truoc 2026-12-07) -> khong tang. Tra so du moi, hoac null neu khong tang.
+ */
+export async function grantWelcomeCredit(tx, parentId) {
+  const plan = await freePlan(tx);
+  const granted = await tx.walletLedger.findFirst({ where: { userId: parentId, walletType: 'credit', entryType: 'credit_grant' }, select: { id: true } });
+  if (granted) return null;
+  return grantCredit(tx, { userId: parentId, amount: plan.credits, key: welcomeKey(parentId), refType: 'welcome' });
 }
 
-/** Phu huynh chua co goi active -> goi Mien phi (dang ky moi, seed). Co roi -> giu nguyen. */
-export async function ensureFreeSubscription(tx, parentId, now = new Date()) {
-  const active = await tx.subscription.findFirst({ where: { parentId, status: 'active' } });
-  if (active) return active;
-  return startPeriod(tx, { parentId, plan: await freePlan(tx), now, replacedStatus: 'expired' });
+/**
+ * Giao mot goi credit: cong `credits` vao vi (key theo order_item, goi lai khong cong trung) va mo quyen Gia
+ * dinh lan dau (chi goi co phi). Khong tao dong subscriptions.
+ */
+async function deliverPack(tx, { buyerId, item, now }) {
+  if (item.plan.code === FREE_PLAN_CODE) return; // checkoutPlan chan, phong du lieu cu
+  await grantCredit(tx, { userId: buyerId, amount: item.plan.credits, key: packKey(item.id), refType: 'order_item', refId: item.id });
+  if (item.unitPriceVnd > 0n) {
+    await tx.user.updateMany({ where: { id: buyerId, familyUnlockedAt: null }, data: { familyUnlockedAt: now } });
+  }
 }
 
 /**
  * payOS xac nhan da nhan tien -> paid va giao hang. Chi tu pending, hoac expired (cron da dong don
  * nhung khach tra o giay cuoi: tien da ve thi van giao). Goi lai / webhook trung -> false.
- * item `plan` -> ky goi moi bat dau ngay, credit con lai giu mot lan (DBML subscriptions).
+ * item `plan` -> cong credit cua goi (deliverPack); item `listing` -> quyen doc + doanh thu (deliverListing).
  */
 export async function fulfillOrder(tx, orderId, { transactionId = null, now = new Date() } = {}) {
   const { count } = await tx.order.updateMany({
@@ -94,14 +103,7 @@ export async function fulfillOrder(tx, orderId, { transactionId = null, now = ne
   const order = await tx.order.findUniqueOrThrow({ where: { id: orderId }, include: { items: { include: { plan: true } } } });
   for (const item of order.items) {
     if (item.itemType === 'plan' && item.plan) {
-      // Gia han (mua lai dung goi tra phi dang dung): cong them thoi han vao ngay het han, khong mat ngay con lai.
-      // Credit hang thang van cap deu toi ngay het han moi (cycleAction). Goi khac -> doi goi ngay nhu cu.
-      const active = await tx.subscription.findFirst({ where: { parentId: order.buyerId, status: 'active' } });
-      if (active && active.planId === item.plan.id && item.plan.code !== FREE_PLAN_CODE) {
-        await tx.subscription.update({ where: { id: active.id }, data: { periodEnd: addMonths(active.periodEnd, item.plan.durationMonths) } });
-        continue;
-      }
-      await startPeriod(tx, { parentId: order.buyerId, plan: item.plan, orderItemId: item.id, now, replacedStatus: 'cancelled' });
+      await deliverPack(tx, { buyerId: order.buyerId, item, now });
     } else if (item.itemType === 'listing') {
       await deliverListing(tx, { buyerId: order.buyerId, item, now });
     }
@@ -116,42 +118,13 @@ export async function closeOrder(tx, orderId, status) {
 }
 
 /**
- * Cron (worker, dinh ky): cap credit thang moi, gia han goi Mien phi, het han goi tra phi (ve Mien
- * phi), dong don qua han. Moi subscription mot transaction; key tat dinh nen chay lai khong cap trung.
- * Mot subscription loi -> ghi log, bo qua, cac subscription khac va viec dong don van chay (lan sau thu lai).
+ * Cron (worker, dinh ky): dong don qua han. Tu 2026-12-07 khong con cap / het han credit theo ky (goi credit
+ * mua mot lan, qua dang ky tang mot lan). Giu ten ham + truong tra ve cho worker.js.
  */
 export async function runBillingCycle(prisma, now = new Date()) {
-  const due = await prisma.subscription.findMany({
-    where: { status: 'active', nextCreditGrantAt: { lte: now } },
-    include: { plan: true },
-    take: 500,
-  });
-  const done = { granted: 0, renewedFree: 0, expired: 0, ordersExpired: 0, failed: 0 };
-  for (const sub of due) {
-    try {
-      await prisma.$transaction(async (tx) => {
-        const step = cycleAction(sub, sub.plan, now);
-        if (step.action === 'grant') {
-          await expireCredit(tx, { userId: sub.parentId, key: expireKey(sub.id, step.monthIndex), refId: sub.id });
-          await grantCredit(tx, { userId: sub.parentId, amount: sub.plan.creditsPerMonth, key: grantKey(sub.id, step.monthIndex), refId: sub.id });
-          await tx.subscription.update({ where: { id: sub.id }, data: { nextCreditGrantAt: step.nextCreditGrantAt } });
-          done.granted += 1;
-        } else if (step.action === 'renew_free' || step.action === 'expire') {
-          // Het ky: credit con lai het han, roi sang ky Mien phi moi.
-          await expireCredit(tx, { userId: sub.parentId, key: expireKey(sub.id, monthsBetween(sub.periodStart, sub.periodEnd)), refId: sub.id });
-          await startPeriod(tx, { parentId: sub.parentId, plan: await freePlan(tx), now, replacedStatus: 'expired' });
-          done[step.action === 'renew_free' ? 'renewedFree' : 'expired'] += 1;
-        }
-      }, TX);
-    } catch (error) {
-      done.failed += 1;
-      console.error(`[billing] subscription ${sub.id} loi, bo qua lan nay:`, error.message);
-    }
-  }
   const { count } = await prisma.order.updateMany({
     where: { status: 'pending', expiresAt: { lt: now } },
     data: { status: 'expired' },
   });
-  done.ordersExpired = count;
-  return done;
+  return { ordersExpired: count };
 }

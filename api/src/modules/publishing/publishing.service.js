@@ -1,6 +1,7 @@
-// Dang ban + kiem duyet (rev8 luong 3). Nguoi ban = phu huynh co goi `can_sell` va ho so ban da duyet.
+// Dang ban + kiem duyet (rev8 luong 3). Nguoi ban = phu huynh tai khoan Gia dinh (da mua goi credit) va ho so ban da duyet.
 import { StatusCodes } from 'http-status-codes';
 import { prisma } from '../../config/index.js';
+import { loadAccess } from '../plans/plans.store.js';
 import ApiError from '../../utils/ApiError.js';
 import { formatStoryDetail, STORY_DETAIL_INCLUDE } from '../stories/lib/storyFormat.js';
 import { findReviewGaps } from '../stories/lib/editorRules.js';
@@ -50,24 +51,22 @@ const LISTING_INCLUDE = {
   moderationReviews: { where: { decidedAt: { not: null } }, orderBy: { decidedAt: 'desc' }, take: 1 },
 };
 
-async function activePlan(userId) {
-  const sub = await prisma.subscription.findFirst({ where: { parentId: userId, status: 'active' }, include: { plan: true } });
-  return sub?.plan ?? null;
-}
+/** Quyen ban = tai khoan Gia dinh (da mua goi credit co phi it nhat mot lan, mo vinh vien). */
+const canSell = async (userId) => (await loadAccess(prisma, userId)).canSell;
+const NOT_FAMILY = 'Ba mẹ cần mua ít nhất một gói credit (tài khoản Gia đình) để đăng bán truyện.';
 
 // ---------------------------------------------------------------------------
 // Nguoi ban
 // ---------------------------------------------------------------------------
 
 export async function getMySeller(user) {
-  const [seller, plan] = await Promise.all([prisma.sellerProfile.findUnique({ where: { userId: user.id } }), activePlan(user.id)]);
-  return { seller: formatSeller(seller), planCanSell: Boolean(plan?.canSell) };
+  const [seller, allowed] = await Promise.all([prisma.sellerProfile.findUnique({ where: { userId: user.id } }), canSell(user.id)]);
+  return { seller: formatSeller(seller), planCanSell: allowed };
 }
 
-/** Nop / nop lai ho so ban (bi tu choi thi nop lai duoc). Can goi `can_sell`. */
+/** Nop / nop lai ho so ban (bi tu choi thi nop lai duoc). Can tai khoan Gia dinh. */
 export async function applySeller(user, { displayName, bio, expertise }) {
-  const plan = await activePlan(user.id);
-  if (!plan?.canSell) throw unprocessable('Gói hiện tại chưa cho phép đăng bán. Ba mẹ nâng cấp gói Gia đình để đăng bán truyện.');
+  if (!(await canSell(user.id))) throw unprocessable(NOT_FAMILY);
   const existing = await prisma.sellerProfile.findUnique({ where: { userId: user.id } });
   if (existing && ['pending', 'approved'].includes(existing.status)) {
     throw new ApiError(StatusCodes.CONFLICT, existing.status === 'approved' ? 'Ba mẹ đã là người bán.' : 'Hồ sơ đang chờ duyệt.');
@@ -139,8 +138,7 @@ async function forbiddenNamesOf(userId) {
 export async function createListing(user, body, narrationOptions, { previousListingId = null } = {}) {
   const seller = await prisma.sellerProfile.findUnique({ where: { userId: user.id } });
   if (seller?.status !== 'approved') throw ApiError.forbidden('Ba mẹ cần được duyệt hồ sơ người bán trước khi đăng bán.');
-  const plan = await activePlan(user.id);
-  if (!plan?.canSell) throw unprocessable('Gói hiện tại chưa cho phép đăng bán.');
+  if (!(await canSell(user.id))) throw unprocessable(NOT_FAMILY);
 
   if (!validPriceVnd(body.priceVnd)) throw unprocessable(PRICE_RULE_MESSAGE);
 

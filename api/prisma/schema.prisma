@@ -361,6 +361,8 @@ model User {
   lastLoginAt     DateTime? @map("last_login_at") @db.Timestamptz()
   isActive        Boolean   @default(true) @map("is_active")
   aiBlockedUntil  DateTime? @map("ai_blocked_until") @db.Timestamptz()
+  /// Lan dau mua goi credit co phi -> mo vinh vien quyen Gia dinh (so be / nhan vat, dang ban)
+  familyUnlockedAt DateTime? @map("family_unlocked_at") @db.Timestamptz()
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
   deletedAt       DateTime? @map("deleted_at") @db.Timestamptz()
@@ -1146,19 +1148,16 @@ model ProductReview {
 // 7. COMMERCE & WALLET
 // =============================================================================
 
-/// @note duration_months: 1 = goi thang, 12 = goi nam
-/// @note credits_per_month: cap moi thang, ke ca goi nam
+/// @note Goi credit: mua mot lan, cong `credits` vao vi, credit khong het han (cong don)
+/// @note Goi FREE: `credits` = qua dang ky (tang mot lan, ledger key welcome:<userId>), khong ban
+/// @note Mua goi co phi lan dau -> users.family_unlocked_at (quyen Gia dinh vinh vien)
 model Plan {
-  id              String  @id @default(uuid()) @db.Uuid
-  code            String  @unique @db.VarChar(40)
-  name            String  @db.VarChar(100)
-  durationMonths  Int     @map("duration_months")
-  priceVnd        BigInt  @map("price_vnd")
-  creditsPerMonth Int     @map("credits_per_month")
-  maxChildren     Int     @map("max_children")
-  maxCharacters   Int     @map("max_characters")
-  canSell         Boolean @default(false) @map("can_sell")
-  isActive        Boolean @default(true) @map("is_active")
+  id       String  @id @default(uuid()) @db.Uuid
+  code     String  @unique @db.VarChar(40)
+  name     String  @db.VarChar(100)
+  priceVnd BigInt  @map("price_vnd")
+  credits  Int
+  isActive Boolean @default(true) @map("is_active")
 
   // -- back-references --
   subscriptions Subscription[]
@@ -1167,11 +1166,9 @@ model Plan {
   @@map("plans")
 }
 
-/// @note Tra truoc, gia han thu cong
+/// @note Chi con lich su (goi thang / nam cu). Tu 2026-12-07 khong tao dong moi, cron khong doc
 /// @note Partial unique: UNIQUE (parent_id) WHERE status = 'active'
-/// @note Cron hang ngay: toi next_credit_grant_at -> credit_expire phan con lai, credit_grant thang moi
-/// @note Nang goi giua ky: ky moi bat dau ngay, cap du credit goi moi, credit con lai giu mot lan
-/// @note Goi Mien phi cung la mot dong subscriptions
+/// @note Migration welcome_credit dong moi ky active (expired); credit tang mot lan khi dang ky (welcome)
 model Subscription {
   id                String             @id @default(uuid()) @db.Uuid
   parentId          String             @map("parent_id") @db.Uuid
@@ -1299,7 +1296,7 @@ model Wallet {
 /// @note APPEND-ONLY. Migration REVOKE UPDATE, DELETE tren bang nay
 /// @note amount: co dau
 /// @note available_at: earning_pending -> thoi diem duoc chuyen kha dung (+7 ngay)
-/// @note ref_type: subscription | order_item | ai_request | withdrawal
+/// @note ref_type: subscription (cu) | welcome | order_item | ai_request | withdrawal
 model WalletLedger {
   id             BigInt          @id @default(autoincrement())
   userId         String          @map("user_id") @db.Uuid

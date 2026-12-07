@@ -32,10 +32,12 @@ after(async () => {
 
 const call = (token, method, path, body) => api.request(method, path, { token, body });
 
+/** Phu huynh moi co ky Mien phi; `code` khac FREE -> tai khoan Gia dinh (nhu da mua goi credit, duoc ban). */
 async function withPlan(code) {
   const f = await createParent();
   await prisma.wallet.create({ data: { userId: f.user.id } });
-  await buy(f, { itemType: 'plan', planId: (await prisma.plan.findUnique({ where: { code } })).id, unitPriceVnd: 0n });
+  await prisma.$transaction((tx) => store.grantWelcomeCredit(tx, f.user.id));
+  if (code !== 'FREE') await prisma.user.update({ where: { id: f.user.id }, data: { familyUnlockedAt: new Date() } });
   return f;
 }
 
@@ -51,7 +53,7 @@ async function buy(f, item, { paidAt = new Date(), payosOrderCode = null } = {})
 }
 
 async function publishedListing(price) {
-  const s = await withPlan('FAMILY_MONTH');
+  const s = await withPlan('CREDIT_20');
   await prisma.sellerProfile.create({ data: { userId: s.user.id, displayName: `Người bán ${Date.now()}`, status: 'approved' } });
   const child = await createChild(s.user.id, 'Bin');
   const bin = await createCharacter(s.user.id, 'Bin', { childId: child.id });
@@ -95,14 +97,14 @@ test('goi + bac gia: sua goi ghi nhat ky, goi Mien phi giu 0d; bac gia dang dung
   assert.equal((await call(admin.token, 'PUT', `/admin/plans/${free.id}`, { isActive: false })).status, 422);
   // Goi rieng cho test (khong sua goi seed: test chu ky goi chay song song doc credit cua chung)
   const code = `TEST_${Date.now()}`;
-  const body = { code, name: 'Gói thử', durationMonths: 1, priceVnd: 1000, creditsPerMonth: 1, maxChildren: 1, maxCharacters: 1, isActive: false };
+  const body = { code, name: 'Gói thử', priceVnd: 1000, credits: 1, isActive: false };
   const newPlan = await call(admin.token, 'POST', '/admin/plans', body);
   assert.equal(newPlan.status, 201, JSON.stringify(newPlan.body));
   assert.equal((await call(admin.token, 'POST', '/admin/plans', body)).status, 409);
   const planId = newPlan.body.data.plan.id;
-  const upd = await call(admin.token, 'PUT', `/admin/plans/${planId}`, { creditsPerMonth: 2, priceVnd: 2000 });
+  const upd = await call(admin.token, 'PUT', `/admin/plans/${planId}`, { credits: 2, priceVnd: 2000 });
   assert.equal(upd.status, 200, JSON.stringify(upd.body));
-  assert.deepEqual([upd.body.data.plan.creditsPerMonth, upd.body.data.plan.priceVnd], [2, 2000]);
+  assert.deepEqual([upd.body.data.plan.credits, upd.body.data.plan.priceVnd, upd.body.data.plan.kind], [2, 2000, 'pack']);
   assert.ok(await prisma.adminAuditLog.count({ where: { action: 'plan.update', targetId: planId } }));
   await prisma.adminAuditLog.deleteMany({ where: { targetId: planId } });
   await prisma.plan.delete({ where: { code } });
@@ -163,23 +165,17 @@ test('hoan tien truyen: phu huynh yeu cau trong han -> giu doanh thu (cron bo qu
   assert.deepEqual([after.status, after.refund.status], ['refunded', 'approved']);
 });
 
-test('hoan tien goi: duyet -> huy goi, het credit, ve Mien phi; tu choi phai co ly do', { skip }, async () => {
+test('goi credit khong hoan tien: refundable false + yeu cau -> 422; credit va quyen Gia dinh giu nguyen', { skip }, async () => {
   const parent = await withPlan('FREE');
-  const fam = await prisma.plan.findUnique({ where: { code: 'FAMILY_MONTH' } });
-  const order = await buy(parent, { itemType: 'plan', planId: fam.id, unitPriceVnd: fam.priceVnd });
-  assert.equal((await prisma.subscription.findFirst({ where: { parentId: parent.user.id, status: 'active' }, include: { plan: true } })).plan.code, 'FAMILY_MONTH');
-  const r = (await call(parent.token, 'POST', `/payments/order-items/${order.items[0].id}/refund`, { reason: 'Mua nhầm gói, muốn hoàn lại.' })).body.data.refund;
-  // Da dung 2 credit (giu 2 khi sinh truyen) -> Admin thay 2 credit da dung (credit_consume luon = 0, khong dem duoc)
-  const ledger = await import('../../src/modules/wallets/creditLedger.js');
-  await prisma.$transaction((tx) => ledger.holdCredit(tx, { userId: parent.user.id, amount: 2, aiRequestId: crypto.randomUUID() }));
-  const info = (await call(admin.token, 'GET', '/admin/refunds')).body.data.refunds.find((x) => x.id === r.id);
-  assert.deepEqual([info.impact.subscriptionStatus, info.impact.creditsUsed], ['active', 2]);
-  assert.equal((await call(admin.token, 'POST', `/admin/refunds/${r.id}/decision`, { approve: false })).status, 422);
-  const ok = await call(admin.token, 'POST', `/admin/refunds/${r.id}/decision`, { approve: true, bankTransactionRef: 'FT26101800002', note: 'Đã hoàn.' });
-  assert.equal(ok.status, 200, JSON.stringify(ok.body));
-  const sub = await prisma.subscription.findFirst({ where: { parentId: parent.user.id, status: 'active' }, include: { plan: true } });
-  assert.equal(sub.plan.code, 'FREE');
-  assert.equal((await prisma.wallet.findUnique({ where: { userId: parent.user.id } })).creditBalance, sub.plan.creditsPerMonth);
+  const pack = await prisma.plan.findUnique({ where: { code: 'CREDIT_20' } });
+  const order = await buy(parent, { itemType: 'plan', planId: pack.id, unitPriceVnd: pack.priceVnd });
+  const mine = (await call(parent.token, 'GET', '/payments/orders')).body.data;
+  assert.equal(mine.orders.find((o) => o.id === order.id).items[0].refundable, false);
+  const res = await call(parent.token, 'POST', `/payments/order-items/${order.items[0].id}/refund`, { reason: 'Mua nhầm gói, muốn hoàn lại.' });
+  assert.equal(res.status, 422, JSON.stringify(res.body));
+  const user = await prisma.user.findUnique({ where: { id: parent.user.id }, include: { wallet: true } });
+  assert.ok(user.familyUnlockedAt);
+  assert.equal(Number(user.wallet.creditBalance), 3 + pack.credits, 'Mien phi 3 + goi 20, cong don');
 });
 
 test('tai chinh: tong quan co doanh thu / hoa hong / lai lo; doi soat vi khop, sua bo dem truyen', { skip }, async () => {

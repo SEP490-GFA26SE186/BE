@@ -55,13 +55,21 @@ export async function summary({ range = '30d' } = {}, { now = new Date() } = {})
     aiCost(from, to),
     prisma.aiRequest.findMany({ where: { createdAt: { gte: from, lte: to } }, select: { createdAt: true, providerCostMicros: true } }),
     prisma.user.count({ where: { role: 'parent', createdAt: { gte: from, lte: to } } }),
-    prisma.subscription.groupBy({ by: ['planId'], where: { status: 'active', plan: { priceVnd: { gt: 0 } } }, _count: { _all: true } }),
+    // Goi credit ban trong khoang (don da tra, item chua hoan).
+    prisma.orderItem.groupBy({
+      by: ['planId'],
+      where: { itemType: 'plan', status: 'active', order: { status: 'paid', paidAt: { gte: from, lte: to } } },
+      _count: { _all: true },
+    }),
     prisma.withdrawalRequest.aggregate({ where: { status: { in: ['requested', 'processing'] } }, _sum: { amountVnd: true }, _count: { _all: true } }),
   ]);
   const revenue = revenueSummary(items);
   const plans = await prisma.plan.findMany({ where: { id: { in: activePaid.map((p) => p.planId) } }, select: { id: true, name: true } });
   const planName = new Map(plans.map((p) => [p.id, p.name]));
-  const sellerHeld = await prisma.wallet.aggregate({ _sum: { earningPendingVnd: true, earningAvailableVnd: true, earningLockedVnd: true } });
+  const [sellerHeld, familyAccounts] = await Promise.all([
+    prisma.wallet.aggregate({ _sum: { earningPendingVnd: true, earningAvailableVnd: true, earningLockedVnd: true } }),
+    prisma.user.count({ where: { role: 'parent', deletedAt: null, familyUnlockedAt: { not: null } } }),
+  ]);
   return {
     range: { key: range, from, to },
     revenue,
@@ -69,7 +77,8 @@ export async function summary({ range = '30d' } = {}, { now = new Date() } = {})
     aiCost: ai,
     pnl: profitAndLoss({ platformRevenue: revenue.platformRevenue, aiCostVnd: ai.totalVnd }),
     newParents,
-    activePaidSubscriptions: activePaid.map((p) => ({ plan: planName.get(p.planId), count: p._count._all })),
+    packsSold: activePaid.map((p) => ({ plan: planName.get(p.planId), count: p._count._all })),
+    familyAccounts,
     sellerFunds: {
       pendingVnd: Number(sellerHeld._sum.earningPendingVnd ?? 0),
       availableVnd: Number(sellerHeld._sum.earningAvailableVnd ?? 0),

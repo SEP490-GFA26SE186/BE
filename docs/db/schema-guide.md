@@ -19,8 +19,10 @@ và nhật ký. File DBML: `schema_rev8.dbml` — dán vào dbdiagram.io để x
 ## 2. Đi theo một hành trình
 
 **Mẹ An bắt đầu**
-1. Đăng ký → `users`; đăng nhập → `auth_tokens`; ví rỗng → `wallets`; gói Miễn phí → `subscriptions`,
-   cấp credit tháng đầu → `wallet_ledger` (`credit_grant`).
+1. Đăng ký → `users`; đăng nhập → `auth_tokens`; ví rỗng → `wallets`; quà đăng ký 3 credit (tặng một lần)
+   → `wallet_ledger` (`credit_grant`, key `welcome:<userId>`). Mua gói credit (20 / 60) → `orders` + `order_items`,
+   cộng credit (`credit_grant`, không hết hạn), lần đầu → `users.family_unlocked_at` (tài khoản Gia đình: 3 bé,
+   20 nhân vật, được đăng bán).
 2. Tạo hồ sơ bé An → `child_profiles`.
 3. Tạo nhân vật An, Bin, Mẹ → `characters` (mô tả bằng chữ). *Chân dung AI (`character_portrait`) đang
    nghiên cứu, chưa bật — schema giữ sẵn.*
@@ -117,8 +119,6 @@ DBML không diễn tả được; đã ghi trong `Note` của từng bảng, t�
 
 | Việc | Tần suất |
 |---|---|
-| Cấp credit tháng mới, hết hạn credit tháng cũ (`next_credit_grant_at`) | Hằng ngày |
-| Hết hạn gói (`period_end`) | Hằng ngày |
 | Chuyển doanh thu treo quá 3 ngày (`market.earning_hold_days`) sang khả dụng, trừ khoản đang chờ hoàn tiền | Mỗi 15 phút |
 | Hết hạn đơn chưa thanh toán | Mỗi vài phút |
 | Tính lại bộ đếm `listings` | Admin bấm ở trang Đối soát (chưa có cron) |

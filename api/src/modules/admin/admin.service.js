@@ -50,7 +50,6 @@ export async function listAccounts({ role = 'all', search, status = 'all', page 
       include: {
         wallet: { select: { creditBalance: true } },
         sellerProfile: { select: { displayName: true, status: true } },
-        subscriptions: { where: { status: 'active' }, take: 1, include: { plan: { select: { name: true, code: true } } } },
         _count: { select: { childProfiles: true } },
       },
     }),
@@ -65,7 +64,8 @@ export async function listAccounts({ role = 'all', search, status = 'all', page 
       isActive: u.isActive,
       createdAt: u.createdAt,
       lastLoginAt: u.lastLoginAt,
-      plan: u.subscriptions[0]?.plan ?? null,
+      tier: u.role === 'parent' ? (u.familyUnlockedAt ? 'family' : 'free') : null,
+      familyUnlockedAt: u.familyUnlockedAt,
       creditBalance: u.wallet?.creditBalance ?? null,
       childrenCount: u._count.childProfiles,
       seller: u.sellerProfile,
@@ -107,24 +107,26 @@ export async function createModerator(admin, { email, username, fullName, passwo
 // Goi
 // ---------------------------------------------------------------------------
 
-const formatAdminPlan = (p, subscribers) => ({
+/** `sold`: so lan da ban (item goi trong don da tra, chua hoan). Goi FREE: qua dang ky, khong ban. */
+const formatAdminPlan = (p, sold) => ({
   id: p.id,
   code: p.code,
   name: p.name,
-  durationMonths: p.durationMonths,
+  kind: p.code === FREE_PLAN_CODE ? 'free' : 'pack',
   priceVnd: vnd(p.priceVnd),
-  creditsPerMonth: p.creditsPerMonth,
-  maxChildren: p.maxChildren,
-  maxCharacters: p.maxCharacters,
-  canSell: p.canSell,
+  credits: p.credits,
   isActive: p.isActive,
-  activeSubscribers: subscribers ?? 0,
+  sold: sold ?? 0,
 });
 
 export async function listAdminPlans() {
   const [plans, counts] = await Promise.all([
-    prisma.plan.findMany({ orderBy: [{ priceVnd: 'asc' }, { durationMonths: 'asc' }] }),
-    prisma.subscription.groupBy({ by: ['planId'], where: { status: 'active' }, _count: { _all: true } }),
+    prisma.plan.findMany({ orderBy: [{ priceVnd: 'asc' }, { credits: 'asc' }] }),
+    prisma.orderItem.groupBy({
+      by: ['planId'],
+      where: { itemType: 'plan', status: 'active', order: { status: 'paid' } },
+      _count: { _all: true },
+    }),
   ]);
   const by = new Map(counts.map((c) => [c.planId, c._count._all]));
   return { plans: plans.map((p) => formatAdminPlan(p, by.get(p.id))) };
@@ -140,15 +142,15 @@ export async function createPlan(admin, data) {
 }
 
 /**
- * Sua goi. Gia / credit moi chi ap dung cho lan mua sau (don cu da chot gia; ky dang chay cap credit theo goi
- * hien tai tu thang ke tiep). Goi Mien phi: gia luon 0, khong tat duoc.
+ * Sua goi. Gia / credit moi chi ap dung cho lan mua sau (don cu da chot gia). Goi Mien phi: gia luon 0, khong
+ * tat duoc; doi `credits` -> so credit tang tu lan tang ke tiep.
  */
 export async function updatePlan(admin, planId, data) {
   const plan = await prisma.plan.findUnique({ where: { id: planId } });
   if (!plan) throw ApiError.notFound('Không tìm thấy gói.');
   if (plan.code === FREE_PLAN_CODE) {
     if (data.priceVnd !== undefined && data.priceVnd !== 0) throw unprocessable('Gói Miễn phí luôn có giá 0đ.');
-    if (data.isActive === false) throw unprocessable('Không tắt được gói Miễn phí (tài khoản mới và tài khoản hết hạn dùng gói này).');
+    if (data.isActive === false) throw unprocessable('Không tắt được gói Miễn phí (dùng để tặng credit khi đăng ký).');
   }
   return prisma.$transaction(async (tx) => {
     const updated = await tx.plan.update({ where: { id: planId }, data: { ...data, ...(data.priceVnd !== undefined && { priceVnd: BigInt(data.priceVnd) }) } });

@@ -2,9 +2,7 @@ import { prisma } from '../../config/index.js';
 import { ApiError } from '../../utils/index.js';
 import { assetUrl } from '../../clients/assetUrl.js';
 import { LAST_PORTRAIT_REQUEST, portraitFailureOf } from './lib/portraitFailure.js';
-
-// Default free quota if user has no paid subscription
-const DEFAULT_FREE_MAX_CHARACTERS = 5;
+import { loadAccess } from '../plans/plans.store.js';
 
 /**
  * Helper: Format character database record for client response
@@ -42,28 +40,11 @@ const formatCharacterResponse = (character) => {
 };
 
 /**
- * Get maximum characters allowed based on parent active subscription
+ * Get maximum characters allowed by account tier (Free / Family, platform_settings limits.*)
  * @param {string} parentId
  * @returns {Promise<number>}
  */
-const getMaxCharactersQuota = async (parentId) => {
-  const activeSubscription = await prisma.subscription.findFirst({
-    where: {
-      parentId,
-      status: 'active',
-      periodEnd: { gt: new Date() },
-    },
-    include: {
-      plan: true,
-    },
-  });
-
-  if (activeSubscription && activeSubscription.plan) {
-    return activeSubscription.plan.maxCharacters;
-  }
-
-  return DEFAULT_FREE_MAX_CHARACTERS;
-};
+const getMaxCharactersQuota = async (parentId) => (await loadAccess(prisma, parentId)).maxCharacters;
 
 /**
  * Moi be chi co mot nhan vat "la be" (characters.child_id unique, ke ca dong da xoa mem). Be da co nhan
@@ -104,7 +85,7 @@ const createCharacter = async (parentId, characterData) => {
     await claimChildSlot(childId);
   }
 
-  // 2. Check character quota for current subscription
+  // 2. Check character quota for account tier
   const maxQuota = await getMaxCharactersQuota(parentId);
   const currentCount = await prisma.character.count({
     where: {
@@ -115,7 +96,7 @@ const createCharacter = async (parentId, characterData) => {
 
   if (currentCount >= maxQuota) {
     throw ApiError.forbidden(
-      `Gói hiện tại cho tối đa ${maxQuota} nhân vật. Ba mẹ xoá bớt nhân vật không dùng hoặc nâng cấp gói nhé.`,
+      `Tài khoản cho tối đa ${maxQuota} nhân vật. Ba mẹ xoá bớt nhân vật không dùng hoặc mua một gói credit để mở tài khoản Gia đình nhé.`,
     );
   }
 

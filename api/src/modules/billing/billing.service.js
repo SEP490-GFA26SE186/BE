@@ -7,8 +7,8 @@ import { prisma } from '../../config/index.js';
 import env from '../../config/env.js';
 import ApiError from '../../utils/ApiError.js';
 import { PaymentConfigError, payosCollect } from '../../clients/payos.js';
-import { ORDER_TTL_MINUTES, formatOrder, formatPlan, newOrderCode, payosDescription } from './lib/billing.js';
-import { closeOrder, ensureFreeSubscription, fulfillOrder } from './billing.store.js';
+import { FREE_PLAN_CODE, ORDER_TTL_MINUTES, formatOrder, formatPlan, newOrderCode, payosDescription } from './lib/billing.js';
+import { closeOrder, fulfillOrder } from './billing.store.js';
 
 const TX = { timeout: 20000 };
 const ORDER_INCLUDE = { items: { include: { plan: true, listing: { select: { id: true, title: true } } } } };
@@ -20,9 +20,9 @@ const unavailable = (error) => {
   return new ApiError(StatusCodes.BAD_GATEWAY, 'Cổng thanh toán đang tạm gián đoạn. Ba mẹ thử lại sau ít phút nhé.');
 };
 
-/** GET /plans: goi dang ban, re den dat. */
+/** GET /plans: goi Mien phi (kind 'free', chi de hien thi) + goi credit dang ban, re den dat. */
 export async function listPlans() {
-  const plans = await prisma.plan.findMany({ where: { isActive: true }, orderBy: [{ priceVnd: 'asc' }, { durationMonths: 'asc' }] });
+  const plans = await prisma.plan.findMany({ where: { isActive: true }, orderBy: [{ priceVnd: 'asc' }, { credits: 'asc' }] });
   return plans.map(formatPlan);
 }
 
@@ -72,6 +72,9 @@ export async function checkoutOrder(user, { price, itemName, item, returnPath },
 export async function checkoutPlan(user, planId, options) {
   const plan = await prisma.plan.findFirst({ where: { id: planId, isActive: true } });
   if (!plan) throw ApiError.notFound('Không tìm thấy gói.');
+  if (plan.code === FREE_PLAN_CODE) {
+    throw new ApiError(StatusCodes.UNPROCESSABLE_ENTITY, 'Gói Miễn phí là quà tặng khi đăng ký tài khoản, ba mẹ không cần mua.');
+  }
   return checkoutOrder(
     user,
     { price: plan.priceVnd, itemName: plan.name, item: { itemType: 'plan', planId: plan.id, unitPriceVnd: plan.priceVnd }, returnPath: '/parent/billing/result' },
@@ -152,7 +155,4 @@ export async function handleWebhook(body, { now = new Date() } = {}) {
   return { ok: true, processed, reason };
 }
 
-/** Phu huynh moi dang ky / seed: goi Mien phi (cap credit thang dau). */
-export const ensureFreePlan = (userId) => prisma.$transaction((tx) => ensureFreeSubscription(tx, userId), TX);
-
-export default { listPlans, checkoutPlan, checkoutOrder, getOrder, handleWebhook, ensureFreePlan };
+export default { listPlans, checkoutPlan, checkoutOrder, getOrder, handleWebhook };

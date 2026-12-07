@@ -1,42 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FREE_PLAN_FALLBACK, formatMySubscription } from '../../src/modules/plans/lib/mySubscription.js';
+import { formatMySubscription } from '../../src/modules/plans/lib/mySubscription.js';
+import { accessFor, parseLimits } from '../../src/modules/plans/lib/access.js';
 
-const plan = {
-  id: 'pl1', code: 'MONTHLY', name: 'Gói Tháng', durationMonths: 1, priceVnd: 99000n,
-  creditsPerMonth: 30, maxChildren: 3, maxCharacters: 10, canSell: true, isActive: true,
-};
+const limits = parseLimits([]);
 const usage = { childrenCount: 1, charactersCount: 2 };
 
-test('co goi dang hoat dong -> plan + ky + muc dung', () => {
-  const sub = {
-    id: 'sub1', status: 'active', plan,
-    periodStart: new Date('2026-10-01T00:00:00Z'),
-    periodEnd: new Date('2026-10-31T16:59:59Z'),
-    nextCreditGrantAt: new Date('2026-10-31T17:00:00Z'),
-  };
-  assert.deepEqual(formatMySubscription(sub, usage), {
-    isFallback: false,
-    plan: { code: 'MONTHLY', name: 'Gói Tháng', durationMonths: 1, priceVnd: 99000n, creditsPerMonth: 30, maxChildren: 3, maxCharacters: 10, canSell: true },
-    status: 'active',
-    periodStart: sub.periodStart,
-    periodEnd: sub.periodEnd,
-    nextCreditGrantAt: sub.nextCreditGrantAt,
+test('tai khoan Gia dinh: hang + gioi han + so du credit', () => {
+  const unlocked = new Date('2026-12-01T00:00:00Z');
+  assert.deepEqual(formatMySubscription({ access: accessFor(unlocked, limits), creditBalance: 45n, usage }), {
+    tier: 'family',
+    familyUnlockedAt: unlocked,
+    creditBalance: 45,
+    limits: { maxChildren: 3, maxCharacters: 20, canSell: true },
     usage,
   });
 });
 
-test('chua co dong subscription -> goi Mien phi du phong, khong co ky', () => {
-  const out = formatMySubscription(null, usage);
-  assert.equal(out.isFallback, true);
-  assert.deepEqual(out.plan, FREE_PLAN_FALLBACK);
-  assert.equal(out.status, 'active');
-  assert.equal(out.periodEnd, null);
-  assert.deepEqual(out.usage, usage);
-});
-
-test('goi du phong khop gioi han du phong cua children / characters (2 be, 5 nhan vat)', () => {
-  assert.equal(FREE_PLAN_FALLBACK.maxChildren, 2);
-  assert.equal(FREE_PLAN_FALLBACK.maxCharacters, 5);
-  assert.equal(FREE_PLAN_FALLBACK.canSell, false);
+test('tai khoan Mien phi chua co vi -> credit 0, gioi han Mien phi', () => {
+  const out = formatMySubscription({ access: accessFor(null, limits), creditBalance: null, usage });
+  assert.equal(out.tier, 'free');
+  assert.equal(out.creditBalance, 0);
+  assert.deepEqual(out.limits, { maxChildren: 1, maxCharacters: 5, canSell: false });
+  assert.equal('freeMonthly' in out, false);
 });
