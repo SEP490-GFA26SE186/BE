@@ -73,6 +73,8 @@ services:
       BANK_DATA_KEY: ${BANK_DATA_KEY:-}
       # Trang Web payOS tra nguoi dung ve (returnUrl / cancelUrl).
       WEB_URL: ${WEB_URL:-http://localhost:5173}
+      # Admin "Chay chu ky ngay" duoc tua thoi gian (mo khoa doanh thu / dong don som). Chi bat khi demo.
+      SCHEDULER_TIME_TRAVEL: ${SCHEDULER_TIME_TRAVEL:-false}
       # Ky link xem anh / audio cho client (api/src/clients/assetUrl.js). Cung tai khoan + folder voi ai.
       # Khong can CLOUDINARY_API_KEY: link giao file chi ky bang secret.
       CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}

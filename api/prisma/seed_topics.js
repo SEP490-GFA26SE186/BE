@@ -65,6 +65,27 @@ export const topicsData = [
     displayOrder: 5,
     subSkillCodes: ['soa_why_others_feel', 'soa_feeling_with_others', 'soa_kind_words'],
   },
+  // Hai chuyen mau Specialist tao tren prod (2026-12), dua vao seed de dung lai DB tu dau van co.
+  {
+    title: 'Chưa biết đi xe đạp hai bánh',
+    caselCode: 'self_awareness',
+    guidance:
+      'Bé ngã vài lần và muốn bỏ cuộc. Nhấn vào câu "mình chưa làm được" thay vì "mình không làm được", và những tiến bộ nhỏ sau mỗi lần tập. Không mô tả vết thương gây sợ.',
+    ageMin: 5,
+    ageMax: 8,
+    displayOrder: 3,
+    subSkillCodes: ['sa_can_do', 'sa_not_yet'],
+  },
+  {
+    title: 'Bé hồi hộp trước buổi biểu diễn văn nghệ',
+    caselCode: 'self_awareness',
+    guidance:
+      'Giúp bé gọi tên cảm giác hồi hộp (tim đập nhanh, tay lạnh, bụng nhộn nhạo) và hiểu đó là vì bé muốn làm tốt. Kết thúc bằng việc bé vẫn bước lên sân khấu, không cần hoàn hảo. Không để người lớn chê hay so sánh bé với bạn khác.',
+    ageMin: 5,
+    ageMax: 11,
+    displayOrder: 2,
+    subSkillCodes: ['sa_emotion_naming', 'sa_feeling_causes', 'sa_can_do'],
+  },
 ];
 
 // Specialist tao du lieu su pham (topics.created_by, eq_sub_skills.created_by...). Tao neu chua co.

@@ -116,7 +116,7 @@ export const SUB_SKILLS = [
         pageSetup:
           'Gọi tên rõ cảm xúc của {NV1} và cho thấy điều gây ra nó qua một suy nghĩ hoặc mong muốn của {NV1}, nói thành lời thoại hoặc lời kể ("{NV1} nghĩ…", "{NV1} rất muốn…"). Trong trang có thêm một sự việc phụ để làm phương án nhiễu.',
         correctDesc:
-          'Đúng suy nghĩ hoặc mong muốn của {NV1} đã có trong lời kể, nói bằng lời trẻ con (ví dụ "Vì {NV1} nghĩ không ai đợi mình").',
+          'Đúng điều {NV1} nghĩ trong truyện, nói bằng lời trẻ con.',
         distractorDesc:
           'Hai lý do có vẻ hợp lý trong bối cảnh nhưng không phải điều lời kể nói: một sự việc phụ khác trong trang, và một chi tiết bề ngoài không liên quan đến cảm xúc (màu áo). Cả hai khác hẳn đáp án đúng; không đánh đố, không đùa cợt.',
         hintGuidance: 'Nhắc lại câu {NV1} đã nghĩ hoặc đã nói ở trang trước, không nói ra đáp án.',
@@ -146,7 +146,7 @@ export const SUB_SKILLS = [
         pageSetup:
           `{NV1} gặp một việc vừa sức nhưng còn mới (tự buộc dây giày, xếp xong bức tranh ghép, tự đạp xe ba bánh lên dốc nhỏ), đã thử một lần chưa được. Trước đó trong truyện có nhắc một lần {NV1} từng làm được việc gần giống. ${ROLE_CHOICE_PAGE}`,
         constructiveDesc:
-          'Nhớ lại lần mình từng làm được rồi thử lại từng bước nhỏ, có thể tự nhủ một câu ngắn như "Từ từ, mình làm được".',
+          'Thử lại từng bước nhỏ, nhớ lần trước mình đã làm được.',
         avoidantDesc: 'Để việc đó lại và chuyển sang chơi việc khác.',
         impulsiveDesc:
           'Bực bội đẩy đồ ra xa và nói "Mình chẳng làm được đâu" (không ném vào ai, không làm hỏng gì nguy hiểm).',
@@ -177,7 +177,7 @@ export const SUB_SKILLS = [
         pageSetup:
           '{NV1} vừa thử một việc chưa thành (bức vẽ chưa giống, viết chữ còn xiên, nhảy dây vấp chân) và đang thấy tiếc hoặc nản; cảm xúc gọi tên rõ. Không có ai chê cười hay so sánh {NV1} với người khác.',
         correctDesc:
-          'Một câu tự nói theo hướng "chưa được thì tập thêm", gắn với đúng việc trong truyện (ví dụ "Mình chưa vẽ giống, mình thử lại lần nữa").',
+          'Một câu tự nói ngắn, ví dụ "Mình chưa vững, tập thêm nhé".',
         distractorDesc:
           'Hai câu tự nói hợp lý với trẻ nhưng không giúp {NV1} cố tiếp: một câu cho rằng mình sẽ không bao giờ làm được ("Mình không có khiếu"), và một câu đổ cho đồ vật hoặc may rủi ("Tại cái bút xấu").',
         hintGuidance: 'Nhắc rằng {NV1} đã từng tập và tiến bộ ở một việc khác trong truyện, không nói ra đáp án.',
@@ -211,7 +211,7 @@ export const SUB_SKILLS = [
         pageSetup:
           `{NV1} đang có cảm xúc mạnh (giận, sợ hoặc tủi thân) vì một việc nhỏ đời thường (bị làm đổ tháp, phải tắt ti vi, nghe tiếng sấm). Cảm xúc được gọi tên rõ, có dấu hiệu cơ thể. {NV1} chưa làm gì. ${ROLE_CHOICE_PAGE}`,
         constructiveDesc:
-          'Một cách tự làm dịu cụ thể, làm được ngay: hít thở thật chậm, đếm đến năm, ôm gấu bông, hoặc nói thành lời "Con đang giận/sợ".',
+          'Một cách tự làm dịu, ví dụ hít thở thật chậm.',
         avoidantDesc:
           'Lặng lẽ bỏ đi chỗ khác, ngồi im không nói với ai; không làm ai buồn nhưng cảm xúc vẫn còn nguyên.',
         impulsiveDesc:
@@ -243,7 +243,7 @@ export const SUB_SKILLS = [
         pageSetup:
           '{NV1} đang lo hoặc sợ vì một điều đời thường (bóng tối, tiếng gió, ngày đầu đi học); cảm xúc gọi tên rõ nhưng không tả điều đáng sợ một cách rùng rợn. Có thể có một người lớn hoặc đồ vật quen thuộc ở gần.',
         correctDesc:
-          'Một cách tự xoa dịu cụ thể, an toàn, trẻ làm được ngay (bật đèn ngủ, ôm gấu bông, hít thở chậm, gọi mẹ).',
+          'Một cách tự xoa dịu an toàn, ví dụ ôm gấu bông.',
         distractorDesc:
           'Hai việc trẻ có thể làm nhưng không làm bớt sợ: một việc rõ ràng không làm dịu mà cũng không phải cách tự xoa dịu (tắt luôn đèn ngủ), và một việc làm {NV1} nghĩ mãi về điều đang lo (cứ nhìn chằm chằm vào góc tối). Cả hai khác hẳn đáp án đúng; không có gì đáng sợ thêm.',
         hintGuidance: 'Nhắc đồ vật hoặc người quen thuộc đang ở gần {NV1} trong trang trước, không nói ra đáp án.',
@@ -260,7 +260,7 @@ export const SUB_SKILLS = [
         pageSetup:
           `{NV1} ở một mình trong một tình huống đời thường gây sợ nhẹ (phòng tối trước giờ ngủ, mất điện một lúc, tiếng động lạ ngoài cửa sổ). Nỗi sợ gọi tên rõ, không tả rùng rợn; người lớn ở gần (phòng bên). ${ROLE_CHOICE_PAGE}`,
         constructiveDesc:
-          'Dùng một cách tự xoa dịu (bật đèn ngủ, ôm gấu, hít thở) hoặc gọi người lớn bằng lời rõ ràng: "Mẹ ơi, con thấy sợ".',
+          'Gọi người lớn bằng lời rõ ràng: "Mẹ ơi, con thấy sợ".',
         avoidantDesc: 'Trùm chăn kín đầu, nằm im chịu đựng và không nói với ai.',
         impulsiveDesc: 'Khóc ré lên, đạp tung chăn gối (không chạy ra chỗ nguy hiểm, không làm đau ai).',
         parentPrompts: [
@@ -290,7 +290,7 @@ export const SUB_SKILLS = [
         pageSetup:
           `{NV1} đang làm một việc nhỏ đã hứa hoặc được giao (cất đồ chơi, tưới cây cùng ông, tô nốt bức tranh tặng bà) thì có điều hấp dẫn hơn xuất hiện (bạn rủ ra sân, phim hoạt hình bắt đầu). ${ROLE_CHOICE_PAGE}`,
         constructiveDesc:
-          'Làm nốt việc trước, tự nhủ "xong rồi mình chơi", hoặc nói với bạn "Đợi tớ một chút" rồi quay lại làm cho xong.',
+          'Nói "Đợi tớ một chút" rồi làm nốt việc.',
         avoidantDesc: 'Để việc dở đó, đi chơi và mong là không ai nhắc tới.',
         impulsiveDesc: 'Bỏ ngay đồ đang cầm xuống sàn, chạy ào đi chơi.',
         parentPrompts: [
@@ -319,7 +319,7 @@ export const SUB_SKILLS = [
         pageSetup:
           `{NV1} đứng trước một điều mới, an toàn và vừa sức (lần đầu tự vào phòng tối lấy gấu bông khi đèn hành lang vẫn sáng, giơ tay phát biểu, xin vào chơi cùng nhóm bạn). {NV1} muốn làm nhưng thấy ngại hoặc hồi hộp, gọi tên rõ. ${ROLE_CHOICE_PAGE}`,
         constructiveDesc:
-          'Thử một bước nhỏ: hít một hơi rồi giơ tay, bước lại gần, hoặc nhờ người lớn đứng cạnh trong lúc mình làm.',
+          'Thử một bước nhỏ, ví dụ hít một hơi rồi giơ tay.',
         avoidantDesc: 'Đứng ngoài nhìn và tự nhủ để lần sau.',
         impulsiveDesc:
           'Lao vào ngay không để ý gì: chen lên trước, nói to cắt lời người khác (không làm gì nguy hiểm).',
@@ -414,7 +414,7 @@ export const SUB_SKILLS = [
         pageSetup:
           `Một nhân vật phụ không có tên riêng (bạn cùng lớp, em bé, bà) đang buồn hoặc gặp chuyện nhỏ (ngã trầy gối, làm vỡ đồ chơi, ngồi một mình); cảm xúc gọi tên rõ. Câu hỏi gọi nhân vật này bằng danh xưng chung. ${ROLE_CHOICE_PAGE}`,
         constructiveDesc:
-          'Một cử chỉ quan tâm vừa sức trẻ: lại gần hỏi "Cậu có sao không?", ngồi cạnh, đưa đồ chơi của mình, hoặc gọi người lớn tới giúp.',
+          'Lại gần hỏi "Cậu có sao không?" hoặc gọi người lớn.',
         avoidantDesc: 'Nhìn một chút rồi quay đi chơi tiếp như không thấy gì.',
         impulsiveDesc: 'Buột miệng nói "Có gì đâu mà buồn!" rồi chạy đi chơi tiếp.',
         parentPrompts: [
@@ -457,7 +457,7 @@ export const SUB_SKILLS = [
         pageSetup:
           'Một nhân vật phụ không có tên riêng (bạn mới, em bé, bà) đang buồn, ngượng hoặc lo vì một chuyện nhỏ (vẽ chưa đẹp, làm đổ nước, chưa quen ai); cảm xúc gọi tên rõ. Câu hỏi gọi nhân vật này bằng danh xưng chung.',
         correctDesc:
-          'Một câu nói ân cần, cụ thể, đúng hoàn cảnh (ví dụ "Không sao đâu, tớ giúp cậu lau nhé", "Cậu chơi cùng tớ không?").',
+          'Một câu ân cần, ví dụ "Không sao đâu, tớ giúp cậu nhé".',
         distractorDesc:
           'Hai câu trẻ có thể buột miệng nói nhưng rõ là không làm bạn ấy dễ chịu hơn: một câu nói thật nhưng làm bạn buồn thêm ("Bức vẽ xấu thật"), và một câu không liên quan đến chuyện của bạn ấy. Không chế giễu.',
         hintGuidance: 'Nhắc lại bạn ấy đang lo hay buồn vì chuyện gì ở trang trước, không nói ra đáp án.',
@@ -504,7 +504,7 @@ export const SUB_SKILLS = [
         pageSetup:
           `Một người khác vừa giúp {NV1} một việc cụ thể (bạn cho mượn bút màu, bà khâu lại áo gấu bông, chú bảo vệ nhặt giúp mũ). {NV1} vui; cảm xúc gọi tên rõ. ${ROLE_CHOICE_PAGE}`,
         constructiveDesc:
-          'Cảm ơn cụ thể bằng lời ("Cảm ơn bà khâu áo cho gấu ạ") hoặc bằng một việc nhỏ (vẽ tặng, giúp lại).',
+          'Cảm ơn bằng một câu cụ thể.',
         avoidantDesc: 'Nhận lấy rồi chạy đi vì ngại, không nói gì.',
         impulsiveDesc: 'Đòi thêm ngay ("Cho tớ cái màu đỏ nữa!") mà quên nói cảm ơn.',
         parentPrompts: [
@@ -583,7 +583,7 @@ export const SUB_SKILLS = [
         pageSetup:
           `{NV1} muốn một điều nhỏ từ người khác (được chơi tiếp, được đến lượt, muốn bạn trả đồ chơi, muốn bạn đừng cầm bức vẽ). Điều {NV1} muốn và cảm xúc của {NV1} được kể rõ. ${ROLE_CHOICE_PAGE}`,
         constructiveDesc:
-          'Nói rõ và nhẹ nhàng điều mình muốn bằng một câu ngắn ("Tớ chưa chơi xong, cậu đợi tớ một chút nhé") rồi nghe bạn trả lời.',
+          'Nói nhẹ nhàng điều mình muốn bằng một câu ngắn.',
         avoidantDesc: 'Không nói gì, giữ trong lòng và ngồi buồn.',
         impulsiveDesc: 'Hét lên "Của tớ!" hoặc giật lại món đồ thay cho lời nói (không đánh, không xô ngã).',
         parentPrompts: [
@@ -642,7 +642,7 @@ export const SUB_SKILLS = [
         pageSetup:
           `{NV1} đang chơi cùng một hay vài bạn thì gặp khó: chỉ có một món đồ mà ai cũng muốn (một chiếc xe, một hộp màu), hoặc mỗi người muốn chơi một kiểu. Các bạn có thể không có tên riêng. ${ROLE_CHOICE_PAGE}`,
         constructiveDesc:
-          'Đề nghị một cách cùng chơi: thay phiên ("Mỗi bạn chơi một lúc nhé"), chia việc, hoặc ghép hai ý thành một trò.',
+          'Rủ các bạn thay phiên: "Mỗi bạn chơi một lúc nhé".',
         avoidantDesc: 'Bỏ ra một góc chơi một mình cho xong chuyện.',
         impulsiveDesc: 'Giành lấy món đồ về phía mình để chơi theo ý mình (không đánh, không xô bạn).',
         parentPrompts: [
@@ -688,7 +688,7 @@ export const SUB_SKILLS = [
         pageSetup:
           `{NV1} và {NV2} bất đồng về một chuyện nhỏ (ai được chơi trước, ai làm đổ tháp, chọn trò gì). Cả hai đều có lý do riêng và cảm xúc gọi tên rõ; không ai là "người xấu". ${ROLE_CHOICE_PAGE}`,
         constructiveDesc:
-          'Dừng lại, nói cảm xúc của mình ("Tớ đang bực"), nghe {NV2} nói, rồi đề nghị một cách cả hai cùng chịu (thay phiên, cùng xếp lại, xin lỗi).',
+          'Nói cảm xúc của mình rồi rủ {NV2} thay phiên.',
         avoidantDesc: 'Bỏ đi chỗ khác và không chơi với {NV2} nữa.',
         impulsiveDesc: 'Cãi to hơn hoặc giật lại món đồ (không đánh, không xô ngã).',
         parentPrompts: [
@@ -705,7 +705,7 @@ export const SUB_SKILLS = [
         pageSetup:
           `{NV1} bất đồng với một nhân vật phụ không có tên riêng (bạn cùng lớp, em họ) về một chuyện nhỏ; cả hai có lý do riêng, cảm xúc gọi tên rõ. Câu hỏi gọi nhân vật này bằng danh xưng chung. ${ROLE_CHOICE_PAGE}`,
         constructiveDesc:
-          'Nói cảm xúc của mình, nghe bạn ấy nói, rồi đề nghị một cách cả hai cùng chịu (thay phiên, chia đôi, chơi trò khác cùng nhau).',
+          'Nói cảm xúc của mình rồi rủ bạn ấy thay phiên.',
         avoidantDesc: 'Im lặng bỏ đi, tự chơi một mình.',
         impulsiveDesc: 'Nói to "Tớ không chơi với cậu nữa!" (không đánh, không xô).',
         parentPrompts: [
@@ -811,7 +811,7 @@ export const SUB_SKILLS = [
         questionFrame: 'Cách nào giúp {NV1} giải quyết chuyện này?',
         pageSetup:
           '{NV1} gặp một vấn đề nhỏ đời thường cần giải quyết (đổ nước ra bàn, quên mang bút màu, hai người cùng cần một chỗ ngồi). Tả rõ vấn đề và những gì {NV1} có trong tay.',
-        correctDesc: 'Một cách giải quyết hợp lý, trẻ làm được ngay, có lợi cho mọi người (lấy khăn lau, hỏi mượn bạn, ngồi chung).',
+        correctDesc: 'Một cách trẻ làm được ngay, có lợi cho mọi người.',
         distractorDesc:
           'Hai cách trẻ có thể nghĩ tới nhưng rõ là không ổn: một cách không giải quyết được vấn đề (chờ cho nó tự hết), và một cách được việc cho mình nhưng làm người khác thiệt (lấy bút của bạn khi bạn đang dùng).',
         hintGuidance: 'Nhắc lại vấn đề và những thứ {NV1} đang có trong tay, không nói ra đáp án.',
@@ -828,7 +828,7 @@ export const SUB_SKILLS = [
         pageSetup:
           `Cao trào của truyện: {NV1} đứng trước một vấn đề nhỏ cần làm gì đó (làm hỏng đồ của em, lỡ hẹn với bạn, đồ chơi bị kẹt dưới gầm ghế). Cảm xúc gọi tên rõ. ${ROLE_CHOICE_PAGE}`,
         constructiveDesc:
-          'Một cách giải quyết cụ thể, làm được ngay, có nghĩ tới người khác (nói thật và cùng sửa, xin lỗi rồi hẹn lại, nhờ người lớn lấy giúp).',
+          'Một cách giải quyết làm được ngay, có nghĩ tới người khác.',
         avoidantDesc: 'Để đó, làm như không có chuyện gì.',
         impulsiveDesc: 'Làm vội theo cách đầu tiên nghĩ ra mà chưa tính (giật mạnh, nói dỗi), không nguy hiểm.',
         parentPrompts: [
@@ -856,7 +856,7 @@ export const SUB_SKILLS = [
         questionFrame: 'Nếu {NV1} làm vậy, chuyện gì có thể xảy ra?',
         pageSetup:
           '{NV1} đang định làm một việc (chạy nhanh trong nhà khi sàn ướt, để bánh ngoài trời gần đàn kiến, giấu chiếc cốc bị mẻ). Lời kể có đủ chi tiết để đoán hệ quả gần và tự nhiên; không có gì đáng sợ hay nguy hiểm thật xảy ra.',
-        correctDesc: 'Hệ quả gần, tự nhiên, hợp lý với chi tiết trong lời kể (trượt chân ngã nhẹ, kiến bò vào bánh, mẹ tìm mãi không thấy cốc).',
+        correctDesc: 'Một hệ quả gần, tự nhiên, hợp với chi tiết trong truyện.',
         distractorDesc:
           'Hai hệ quả rõ là sai: một hệ quả kiểu phép màu hoặc phóng đại, và một điều không liên quan đến việc {NV1} làm. Không đáng sợ, không mang tính trừng phạt.',
         hintGuidance: 'Nhắc lại chi tiết trong lời kể giúp đoán điều sẽ xảy ra (ví dụ "sàn nhà còn ướt"), không nói ra đáp án.',
@@ -930,7 +930,7 @@ export const SUB_SKILLS = [
         pageSetup:
           `Cả nhà hoặc cả lớp đang bận một việc chung (dọn nhà đón Tết, chuẩn bị bữa cơm, dọn lớp cuối giờ); có những việc nhỏ trẻ làm được. ${ROLE_CHOICE_PAGE}`,
         constructiveDesc:
-          'Tự nhận một việc vừa sức (xếp dép, lau bàn, bày bát đũa nhựa) hoặc hỏi "Con giúp được gì ạ?".',
+          'Hỏi "Con giúp được gì ạ?" rồi làm một việc vừa sức.',
         avoidantDesc: 'Tiếp tục chơi và nghĩ việc đó là của người lớn.',
         impulsiveDesc: 'Chạy quanh nhà rủ mọi người bỏ việc ra chơi cùng mình ngay.',
         parentPrompts: [
