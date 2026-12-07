@@ -274,7 +274,7 @@ export async function createListingVersion(user, listingId, body, narrationOptio
  */
 async function promoteVersion(tx, listing) {
   const prev = await tx.listing.findUnique({ where: { id: listing.previousListingId } });
-  if (!prev || !['published', 'suspended'].includes(prev.status)) return;
+  if (!prev || prev.status !== 'published') return; // decide da chan ban truoc dang tam go / da go
   await tx.entitlement.updateMany({ where: { listingId: prev.id }, data: { listingId: listing.id } });
   await tx.productReview.updateMany({ where: { listingId: prev.id }, data: { listingId: listing.id } });
   await tx.bookshelfItem.updateMany({ where: { storyId: prev.publishedStoryId }, data: { storyId: listing.publishedStoryId } });
@@ -287,6 +287,9 @@ async function promoteVersion(tx, listing) {
       ratingCount: prev.ratingCount,
     },
   });
+  // Luot kiem tra ngau nhien dang mo cua ban cu (ban cu dang ban nen chi co the la random_audit) chuyen sang
+  // ban moi: ban cu archived thi hang doi an no, de lai se treo mai.
+  await tx.moderationReview.updateMany({ where: { listingId: prev.id, decidedAt: null }, data: { listingId: listing.id } });
   await tx.listing.update({ where: { id: prev.id }, data: { status: 'archived' } });
 }
 
@@ -401,6 +404,30 @@ async function assertNarrationReady(db, storyId) {
   }
 }
 
+/**
+ * Trang thai truyen phai khop loai luot duyet:
+ * - hau kiem (bao cao / ngau nhien): truyen con dang ban hoac dang tam go (da bi thay bang phien ban moi /
+ *   da go thi luot nay khong con y nghia, quyet "giu" se dua ban cu len cho lan nua);
+ * - duyet phien ban moi: ban dang ban phai con `published`. Ban truoc dang tam go / da go -> xu ly hau kiem
+ *   truoc, khong de phien ban moi dua truyen bi bao cao len ban lai ma khong qua hau kiem.
+ */
+async function assertListingDecidable(tx, review, decision) {
+  if (review.reviewType !== 'submission') {
+    if (!['published', 'suspended'].includes(review.listing.status)) {
+      throw new ApiError(StatusCodes.CONFLICT, 'Truyện này đã ngừng bán hoặc đã được thay bằng phiên bản mới — lượt hậu kiểm không còn hiệu lực.');
+    }
+    return;
+  }
+  if (decision !== 'approved' || !review.listing.previousListingId) return;
+  const prev = await tx.listing.findUnique({ where: { id: review.listing.previousListingId }, select: { status: true } });
+  if (prev?.status === 'suspended') {
+    throw new ApiError(StatusCodes.CONFLICT, 'Bản đang bán của truyện này đang bị tạm gỡ chờ hậu kiểm — xử lý lượt hậu kiểm trước khi duyệt phiên bản mới.');
+  }
+  if (prev?.status !== 'published') {
+    throw new ApiError(StatusCodes.CONFLICT, 'Bản đang bán của truyện này đã bị gỡ — không duyệt phiên bản mới được, hãy từ chối.');
+  }
+}
+
 async function assertClaimed(moderator, review, now) {
   if (review.decidedAt) throw new ApiError(StatusCodes.CONFLICT, 'Bài này đã được quyết định.');
   if (review.moderatorId !== moderator.id || !review.claimExpiresAt || review.claimExpiresAt <= now) {
@@ -470,6 +497,7 @@ export async function decide(moderator, reviewId, body, { now = new Date() } = {
     }
     const comment = body.comment?.trim() || null;
     if (body.decision !== 'approved' && !comment) throw unprocessable('Hãy ghi nhận xét để người bán biết cần sửa gì.');
+    await assertListingDecidable(tx, review, body.decision);
 
     await tx.moderationReview.update({ where: { id: reviewId }, data: { decision: body.decision, comment, decidedAt: now } });
     await tx.listing.update({
@@ -483,6 +511,14 @@ export async function decide(moderator, reviewId, body, { now = new Date() } = {
     const strikeSource = body.decision === 'taken_down' ? 'takedown' : body.decision === 'rejected' && body.issueStrike ? 'rejection' : null;
     if (strikeSource) {
       await issueStrikeTx(tx, moderator.id, { sellerId: review.listing.sellerId, source: strikeSource, sourceId: reviewId, reason: `${review.listing.title}: ${comment}` }, now);
+    }
+    if (review.reviewType !== 'submission') {
+      await tx.adminAuditLog.create({
+        data: {
+          actorId: moderator.id, action: body.decision === 'taken_down' ? 'listing.takedown' : 'listing.keep', targetType: 'listing', targetId: review.listingId,
+          beforeState: { status: review.listing.status, reviewType: review.reviewType }, afterState: { status: LISTING_STATUS_BY_DECISION[body.decision], reviewId, comment },
+        },
+      });
     }
   }, TX);
   return getReview(moderator, reviewId, { now });

@@ -191,7 +191,7 @@ test('doc truyen: noi dung khong lo dap an; sai -> goi y -> chon lai; diem chi t
   assert.equal(replayRows[0].subSkillId, f.sc.sub.id);
 });
 
-test('truyen tu viet / bi co excluded -> score, skillId null; noi dung be khong lo phien ban / diem', { skip }, async () => {
+test('truyen tu viet -> score, skillId null; bi co excluded van luu diem; noi dung be khong lo phien ban / diem', { skip }, async () => {
   const f = await setup({ scored: false });
   await addToShelf(f);
   const kid = await enterKid(f);
@@ -205,7 +205,7 @@ test('truyen tu viet / bi co excluded -> score, skillId null; noi dung be khong 
       { score: null, skillId: null, subSkillId: null, templateVersionId: null });
   }
 
-  // Co phien ban nhung bi co "excluded" -> khong cham.
+  // Co phien ban nhung bi co "excluded" -> van cham + luu (bao cao loc excluded), go co thi diem tro lai.
   const g = await setup();
   await prisma.storyCheckpoint.update({ where: { id: g.emo.id }, data: { excluded: true } });
   await addToShelf(g);
@@ -213,7 +213,7 @@ test('truyen tu viet / bi co excluded -> score, skillId null; noi dung be khong 
   const s2 = (await api.request('POST', '/kid/sessions', { token: kid2, body: { storyId: g.story.id } })).body.data;
   await api.request('POST', `/kid/sessions/${s2.session.id}/answers`, { token: kid2, body: { checkpointId: g.emo.id, emotion: 'angry' } });
   const [ex] = await answersOf(s2.session.id);
-  assert.deepEqual({ score: ex.score, subSkillId: ex.subSkillId }, { score: null, subSkillId: null });
+  assert.ok(ex.score != null && ex.subSkillId != null, 'diem dung bi co van luu diem');
   const raw = JSON.stringify(s2.story);
   for (const leak of ['templateVersion', 'subSkill', 'scored', 'excluded', 'Score']) assert.ok(!raw.includes(leak), `khong duoc lo ${leak}`);
 });

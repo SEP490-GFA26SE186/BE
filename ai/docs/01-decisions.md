@@ -40,6 +40,10 @@
   hứng, không chép nguyên văn" — với câu đó, Claude bỏ hẳn việc "ném đồ chơi vào tường" của
   `conflict_strong`.
 - Mỗi câu tối đa 15 tiếng. Giới hạn cho câu hỏi, phương án, gợi ý, phản hồi: xem docs 03.
+- **Chữ của điểm dừng cũng có mục tiêu** (2026-12-08, prompt `story.v3.1`): prompt nói "nhắm khoảng
+  ~3/4 giới hạn, tuyệt đối không quá giới hạn" cho question / option / hint / feedback (tính trong
+  `core/prompt.py`, không thêm khoá). Lý do: khi prompt nói "tối đa N", model viết sát N rồi lố 1–2 tiếng
+  -> `CHECKPOINT_TEXT_TOO_LONG`, có truyện hỏng cả 2 lần. Lỗi độ dài được log kèm trường + số tiếng.
 - Con số do backend gửi trong request; service không viết cứng.
 
 **Nhân vật và tên thật**

@@ -1,5 +1,5 @@
 ---
-version: story.v3
+version: story.v3.1
 ---
 # Vai trò
 
@@ -82,10 +82,11 @@ nguyên văn câu mô tả.
   $page_min_words và không quá $page_max_words tiếng. Trang đủ dài để kể trọn một bước của câu chuyện:
   việc gì xảy ra, nhân vật làm gì, cảm thấy ra sao.
 - Mỗi câu: tối đa $sentence_max_words tiếng.
-- Câu hỏi (question): tối đa $question_max_words tiếng.
-- Phương án (text của option): tối đa $option_max_words tiếng.
-- Gợi ý (hint): tối đa $hint_max_words tiếng.
-- Phản hồi (feedback): tối đa $feedback_max_words tiếng.
+- Câu hỏi (question): ngắn gọn, nhắm khoảng $question_target_words tiếng; tuyệt đối không quá $question_max_words tiếng.
+- Phương án (text của option): nhắm khoảng $option_target_words tiếng; tuyệt đối không quá $option_max_words tiếng.
+- Gợi ý (hint): nhắm khoảng $hint_target_words tiếng; tuyệt đối không quá $hint_max_words tiếng.
+- Phản hồi (feedback): nhắm khoảng $feedback_target_words tiếng; tuyệt đối không quá $feedback_max_words tiếng.
+- Viết xong mỗi question / option / hint / feedback, tự đếm lại số tiếng; dài hơn mức nhắm thì rút gọn.
 
 # Nhân vật
 

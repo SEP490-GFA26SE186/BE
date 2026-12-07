@@ -47,11 +47,13 @@ const FORMAT_FOR_TYPE = {
 
 /**
  * Diem lan chon dau theo phien ban mau cua diem dung; null = khong cham.
+ * Diem dung bi co `excluded` van duoc cham + luu (bao cao EQ loc excluded luc tinh): go co thi diem
+ * cua cac luot doc trong luc bi co tro lai, khong mat vinh vien.
  * Gan sai (dang tra loi khong khop kieu diem dung, thieu vai, diem khong hop le) -> null + canh bao
  * (chi id) de be van tra loi duoc, khong 500.
  */
 export function firstScore(checkpoint, choice) {
-  if (!checkpoint.scored || checkpoint.excluded || checkpoint.type === 'reflection' || !checkpoint.templateVersion) return null;
+  if (!checkpoint.scored || checkpoint.type === 'reflection' || !checkpoint.templateVersion) return null;
   const version = checkpoint.templateVersion;
   const warn = (why) => {
     console.warn(`[kid] khong cham diem checkpoint ${checkpoint.id} (phien ban ${checkpoint.templateVersionId ?? version.id ?? '?'}): ${why}`);

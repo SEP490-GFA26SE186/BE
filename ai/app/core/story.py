@@ -23,6 +23,11 @@ from app.schemas.story import CheckpointType, StoryGenerateRequest, StoryGenerat
 
 logger = logging.getLogger(__name__)
 
+# Validator codes whose Issue.detail carries only ids and word counts (see rules.py).
+_LENGTH_CODES = frozenset(
+    {"CHECKPOINT_TEXT_TOO_LONG", "PAGE_LENGTH_OUT_OF_RANGE", "PAGE_SENTENCE_TOO_LONG"}
+)
+
 # docs/04: max_output_tokens = total max words x TOKENS_PER_WORD x 1.3
 _TOKEN_SAFETY_FACTOR = 1.3
 
@@ -177,6 +182,12 @@ async def generate_story(
             req.request_id, outcome, len(req.pages), len(req.checkpoints), acc.attempts,
             [a.codes for a in attempts], acc.input_tokens, acc.output_tokens, elapsed_ms(),
         )
+        # Length issues: which field, how many words vs the limit. Their detail holds only ids and
+        # counts (no story text), so it is safe at INFO; other codes keep codes-only.
+        for n, a in enumerate(attempts, 1):
+            lengths = [i.detail for i in a.issues if i.code in _LENGTH_CODES]
+            if lengths:
+                logger.info("story %s attempt %d length: %s", req.request_id, n, " | ".join(lengths))
 
     async def run(contents: list[Turn], cap: int, temperature: float | None) -> _Attempt:
         call = StoryLLMCall(

@@ -188,6 +188,15 @@ def _default_page_setup(req: StoryGenerateRequest) -> str:
     return "".join(f"{text}\n" for t, text in _DEFAULT_PAGE_SETUP.items() if t in needed)
 
 
+def _checkpoint_target(limit: int) -> int:
+    """Word count the prompt aims checkpoint text at: ~3/4 of the validator's hard limit.
+
+    Told "at most N", the model writes up to N and often overshoots by a word or two
+    (CHECKPOINT_TEXT_TOO_LONG); aiming lower leaves the hard limit as slack, like pages do.
+    """
+    return max(1, limit * 3 // 4)
+
+
 def render_story_prompt(req: StoryGenerateRequest, settings: Settings) -> str:
     """Render the first-turn prompt. `forbidden_terms` is deliberately NOT an input."""
     lim = req.limits
@@ -217,6 +226,10 @@ def render_story_prompt(req: StoryGenerateRequest, settings: Settings) -> str:
         option_max_words=lim.option_max_words,
         hint_max_words=lim.hint_max_words,
         feedback_max_words=lim.feedback_max_words,
+        question_target_words=_checkpoint_target(lim.question_max_words),
+        option_target_words=_checkpoint_target(lim.option_max_words),
+        hint_target_words=_checkpoint_target(lim.hint_max_words),
+        feedback_target_words=_checkpoint_target(lim.feedback_max_words),
         characters=characters,
         max_scenes=lim.max_scenes,
         scene_description_max_words=settings.scene_description_max_words,

@@ -92,7 +92,10 @@ moderationMonitoringRouter.post(
   validate(
     z.object({
       params: z.object({ userId: uuid('userId') }),
-      body: z.object({ days: z.number().int().min(0, '0 = mở khoá').max(90), reason: z.string().max(2000).optional() }),
+      // Khoa (days > 0) bat buoc ghi ly do (nhat ky); mo khoa (0) thi tuy chon.
+      body: z
+        .object({ days: z.number().int().min(0, '0 = mở khoá').max(90), reason: z.string().max(2000).optional() })
+        .refine((b) => b.days === 0 || (b.reason?.trim().length ?? 0) >= 5, { message: 'Ghi lý do khoá (tối thiểu 5 ký tự)', path: ['reason'] }),
     }),
   ),
   ok((req) => svc.setAiBlock(req.user, req.params.userId, req.body)),

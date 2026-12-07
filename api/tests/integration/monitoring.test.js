@@ -68,6 +68,13 @@ async function decideReview(mod, reviewId, body) {
 
 const report = (token, listingId, body = { category: 'scary' }) => call(token, 'POST', `/market/listings/${listingId}/reports`, body);
 
+/** Phu huynh moi da nhan truyen mien phi (co quyen doc) -> bao cao duoc tinh vao nguong tu tam go. */
+async function buyerOf(listingId) {
+  const b = await withPlan('FREE');
+  assert.equal((await call(b.token, 'POST', '/market/checkout', { listingId })).status, 201);
+  return b;
+}
+
 test('bao cao: trung -> 409, tu bao cao truyen minh -> 422; du 3 nguoi khac nhau -> tu tam go, an khoi cho, be khong doc duoc', { skip }, async () => {
   const { seller, listing } = await publishedListing();
   const reader = await withPlan('FREE');
@@ -82,7 +89,12 @@ test('bao cao: trung -> 409, tu bao cao truyen minh -> 422; du 3 nguoi khac nhau
   assert.equal(first.body.data.suspended, false);
   assert.equal((await report(reader.token, listing.id)).status, 409);
 
-  const others = [await createParent(), await createParent()];
+  // Nguoi chua mua bao cao duoc nhung khong tinh vao nguong (3 nguoi chua mua -> khong tu go).
+  for (let i = 0; i < 3; i++) {
+    const r = await report((await createParent()).token, listing.id, { category: 'other' });
+    assert.deepEqual([r.status, r.body.data.suspended], [201, false]);
+  }
+  const others = [await buyerOf(listing.id), await buyerOf(listing.id)];
   assert.equal((await report(others[0].token, listing.id, { category: 'violent' })).body.data.suspended, false);
   const third = await report(others[1].token, listing.id, { category: 'other' });
   assert.equal(third.body.data.suspended, true);
@@ -97,17 +109,18 @@ test('bao cao: trung -> 409, tu bao cao truyen minh -> 422; du 3 nguoi khac nhau
   const mod = await createUser({ role: 'specialist' });
   const groups = (await call(mod.token, 'GET', '/moderation/reports')).body.data.groups;
   const g = groups.find((x) => x.listing.id === listing.id);
-  assert.equal(g.reports.length, 3);
+  assert.equal(g.reports.length, 6);
+  assert.equal((await call(mod.token, 'GET', '/moderation/reports')).body.data.reportThreshold, 3);
   assert.equal(g.openReview.reviewType, 'report_followup');
   assert.equal(g.reports.find((r) => r.category === 'scary').pageOrder, 1);
   const queue = (await call(mod.token, 'GET', '/moderation/submissions')).body.data.queue;
-  assert.equal(queue.find((q) => q.listingId === listing.id).openReports, 3);
+  assert.equal(queue.find((q) => q.listingId === listing.id).openReports, 6);
 });
 
 test('hau kiem: go han -> archived + bao cao resolved + tu canh cao; giu -> ban lai + bao cao dismissed', { skip }, async () => {
   const mod = await createUser({ role: 'specialist' });
   const { seller, listing } = await publishedListing();
-  for (let i = 0; i < 3; i++) await report((await createParent()).token, listing.id);
+  for (let i = 0; i < 3; i++) await report((await buyerOf(listing.id)).token, listing.id);
   const review = await prisma.moderationReview.findFirst({ where: { listingId: listing.id, decidedAt: null } });
 
   const wrong = await decideReview(mod, review.id, { decision: 'rejected', comment: 'x' });
@@ -124,6 +137,13 @@ test('hau kiem: go han -> archived + bao cao resolved + tu canh cao; giu -> ban 
   assert.equal(mine.activeStrikes, 1);
   assert.equal(mine.strikes[0].source, 'takedown');
   assert.equal(mine.strikes[0].issuer, undefined, 'nguoi ban khong thay ten kiem duyet vien');
+  // Go han da tu canh cao: ra them canh cao cung vi pham (cung nguon + luot duyet) -> 409, khong tinh hai lan.
+  const dup = await call(mod.token, 'POST', '/moderation/strikes', { sellerId: seller.user.id, source: 'takedown', sourceId: review.id, reason: 'Cảnh cáo lại vi phạm này.' });
+  assert.equal(dup.status, 409);
+  const archived = (await call(mod.token, 'GET', '/moderation/listings?status=archived')).body.data.listings;
+  assert.ok(archived.some((l) => l.id === listing.id));
+  assert.ok(await prisma.adminAuditLog.findFirst({ where: { action: 'listing.takedown', targetId: listing.id } }));
+  // Luot hau kiem da quyet tren truyen da go -> khong quyet lai duoc.
 
   // Specialist chu dong tam go truyen khac, xem lai thay on -> giu
   const other = await publishedListing();
@@ -228,4 +248,60 @@ test('canh bao AI: phu huynh nhieu luot bi chan -> gan co; tam khoa quyen dung A
   await call(mod.token, 'POST', `/moderation/ai-flags/${parent.user.id}/block`, { days: 0 });
   assert.equal((await prisma.user.findUnique({ where: { id: parent.user.id } })).aiBlockedUntil, null);
   assert.equal(await prisma.adminAuditLog.count({ where: { targetId: parent.user.id, action: { in: ['ai.block', 'ai.unblock'] } } }), 2);
+});
+
+test('canh cao het han -> chu ky giam sat mo lai tai khoan ban; dong thoi khong chon trung dot kiem tra', { skip }, async () => {
+  const mod = await createUser({ role: 'specialist' });
+  const { seller } = await publishedListing();
+  for (let n = 1; n <= 3; n++) {
+    await call(mod.token, 'POST', '/moderation/strikes', { sellerId: seller.user.id, source: 'report', reason: `Vi phạm lần ${n}: nội dung gây sợ.` });
+  }
+  assert.equal((await prisma.sellerProfile.findUnique({ where: { userId: seller.user.id } })).status, 'suspended');
+  const { scheduleRandomAudits } = await import('../../src/modules/monitoring/monitoring.service.js');
+  await scheduleRandomAudits(prisma);
+  assert.equal((await prisma.sellerProfile.findUnique({ where: { userId: seller.user.id } })).status, 'suspended', 'con du canh cao -> van khoa');
+  await prisma.creatorStrike.updateMany({ where: { sellerId: seller.user.id }, data: { expiresAt: new Date(Date.now() - 1000) } });
+  const r = await scheduleRandomAudits(prisma);
+  assert.ok(r.sellersReinstated >= 1);
+  assert.equal((await prisma.sellerProfile.findUnique({ where: { userId: seller.user.id } })).status, 'approved');
+});
+
+test('phien ban moi: ban dang ban dang tam go -> khong duyet duoc (409) cho toi khi hau kiem xong', { skip }, async () => {
+  const mod = await createUser({ role: 'specialist' });
+  const { seller, listing } = await publishedListing();
+  const v2 = await call(seller.token, 'POST', `/listings/${listing.id}/versions`, {
+    title: `Phiên bản 2 ${Date.now()}`, priceVnd: 0, aliases: [{ token: '{NV1}', aliasName: 'Bống' }],
+  });
+  assert.equal(v2.status, 201, JSON.stringify(v2.body));
+  assert.equal((await call(mod.token, 'POST', `/moderation/listings/${listing.id}/suspend`, { reason: 'Kiểm tra lại' })).status, 200);
+  const sub = await prisma.moderationReview.findFirst({ where: { listingId: v2.body.data.listing.id, decidedAt: null } });
+  const blocked = await decideReview(mod, sub.id, { decision: 'approved' });
+  assert.equal(blocked.status, 409, JSON.stringify(blocked.body));
+  assert.equal((await prisma.listing.findUnique({ where: { id: listing.id } })).status, 'suspended');
+  // Hau kiem giu -> ban lai -> duyet phien ban moi duoc; ban cu archived nhung khong hien o tab "Da go han".
+  const follow = await prisma.moderationReview.findFirst({ where: { listingId: listing.id, decidedAt: null } });
+  assert.equal((await decideReview(mod, follow.id, { decision: 'approved' })).status, 200);
+  const ok = await decideReview(mod, sub.id, { decision: 'approved' });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.equal((await prisma.listing.findUnique({ where: { id: listing.id } })).status, 'archived');
+  const archived = (await call(mod.token, 'GET', '/moderation/listings?status=archived')).body.data.listings;
+  assert.ok(!archived.some((l) => l.id === listing.id), 'ban bi thay boi phien ban moi khong phai vi pham');
+});
+
+test('don tra tien sau khi truyen bi tam go -> khong giao, tu mo yeu cau hoan tien', { skip }, async () => {
+  const { listing } = await publishedListing();
+  await prisma.listing.update({ where: { id: listing.id }, data: { priceVnd: 20000n } });
+  const buyer = await withPlan('FREE');
+  const order = await prisma.order.create({
+    data: {
+      buyerId: buyer.user.id, status: 'pending', subtotalVnd: 20000n, totalVnd: 20000n, payosOrderCode: BigInt(Date.now()), expiresAt: new Date(Date.now() + 900_000),
+      items: { create: { itemType: 'listing', listingId: listing.id, unitPriceVnd: 20000n, sellerShareRate: 0.8, sellerAmountVnd: 16000n } },
+    },
+    include: { items: true },
+  });
+  await prisma.listing.update({ where: { id: listing.id }, data: { status: 'suspended' } });
+  assert.equal(await prisma.$transaction((tx) => store.fulfillOrder(tx, order.id)), true);
+  assert.equal(await prisma.entitlement.count({ where: { parentId: buyer.user.id, listingId: listing.id } }), 0);
+  const refund = await prisma.refundRequest.findUnique({ where: { orderItemId: order.items[0].id } });
+  assert.equal(refund.reason, store.UNAVAILABLE_REFUND_REASON);
 });

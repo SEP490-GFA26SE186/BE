@@ -19,6 +19,21 @@ export async function loadMarketSettings(db) {
 }
 
 export const DUPLICATE_REFUND_REASON = 'Tự động: mua trùng — phụ huynh đã sở hữu truyện này từ đơn trước, cần hoàn tiền.';
+export const UNAVAILABLE_REFUND_REASON = 'Tự động: truyện bị tạm gỡ / gỡ khỏi chợ trong lúc thanh toán — chưa giao truyện, cần hoàn tiền.';
+
+/**
+ * Phien ban hien tai cua listing (di theo previous_listing_id ve phia moi nhat: phien ban moi duoc duyet
+ * trong luc khach dang thanh toan don cua ban cu). Giong publishing.currentVersion, viet lai de tranh vong import.
+ */
+async function latestVersion(tx, listing) {
+  let current = listing;
+  for (let i = 0; i < 20; i += 1) {
+    const next = await tx.listing.findFirst({ where: { previousListingId: current.id, status: { in: ['published', 'suspended'] } } });
+    if (!next) break;
+    current = next;
+  }
+  return current;
+}
 
 /**
  * Giao mot item truyen: quyen doc (entitlement) + bo dem; truyen co gia -> doanh thu nguoi ban
@@ -27,17 +42,19 @@ export const DUPLICATE_REFUND_REASON = 'Tự động: mua trùng — phụ huynh
  * thu; don co tien thi tu mo yeu cau hoan tien de Admin tra lai (y tuong tu origin/main).
  */
 async function deliverListing(tx, { buyerId, item, now }) {
-  const listing = await tx.listing.findUniqueOrThrow({ where: { id: item.listingId } });
+  const listing = await latestVersion(tx, await tx.listing.findUniqueOrThrow({ where: { id: item.listingId } }));
   const paid = item.unitPriceVnd > 0n;
+  const autoRefund = (reason) =>
+    paid && tx.refundRequest.upsert({ where: { orderItemId: item.id }, create: { orderItemId: item.id, requesterId: buyerId, reason, createdAt: now }, update: {} });
   const active = await tx.entitlement.findFirst({ where: { parentId: buyerId, listingId: listing.id, revokedAt: null } });
   if (active) {
-    if (paid) {
-      await tx.refundRequest.upsert({
-        where: { orderItemId: item.id },
-        create: { orderItemId: item.id, requesterId: buyerId, reason: DUPLICATE_REFUND_REASON, createdAt: now },
-        update: {},
-      });
-    }
+    await autoRefund(DUPLICATE_REFUND_REASON);
+    return;
+  }
+  // Truyen bi tam go / go han giua luc tao don va luc payOS bao da tra: khong giao (be khong doc duoc, nguoi ban
+  // khong duoc cong doanh thu), tu mo yeu cau hoan tien nhu mua trung. Mua lai duoc khi truyen ban lai.
+  if (listing.status !== 'published') {
+    await autoRefund(UNAVAILABLE_REFUND_REASON);
     return;
   }
   await tx.entitlement.create({ data: { parentId: buyerId, listingId: listing.id, orderItemId: item.id, grantedAt: now } });
