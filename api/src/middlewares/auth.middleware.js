@@ -30,6 +30,7 @@ const auth = async (req, _res, next) => {
         username: true,
         email: true,
         fullName: true,
+        emailVerifiedAt: true,
         isActive: true,
         deletedAt: true,
       },

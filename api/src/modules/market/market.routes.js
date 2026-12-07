@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { auth, authorize, validate } from '../../middlewares/index.js';
+import { auth, authorize, requireVerifiedEmail, validate } from '../../middlewares/index.js';
 import { ApiResponse, catchAsync } from '../../utils/index.js';
 import { StatusCodes } from 'http-status-codes';
 import svc from './market.service.js';
@@ -13,6 +13,6 @@ router.get('/listings', auth, validate(v.list), ok((req) => svc.listListings(req
 router.get('/listings/:listingId', auth, validate(v.one), ok((req) => svc.getListing(req.user, req.params.listingId)));
 router.get('/sellers/:sellerId', auth, validate(v.seller), ok((req) => svc.getSellerProfile(req.user, req.params.sellerId)));
 router.get('/owned', auth, authorize('parent'), ok(async (req) => ({ items: await svc.listOwned(req.user) })));
-router.post('/checkout', auth, authorize('parent'), validate(v.checkout), ok((req) => svc.checkoutListing(req.user, req.body.listingId), StatusCodes.CREATED));
+router.post('/checkout', auth, authorize('parent'), requireVerifiedEmail, validate(v.checkout), ok((req) => svc.checkoutListing(req.user, req.body.listingId), StatusCodes.CREATED));
 
 export default router;

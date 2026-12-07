@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { StatusCodes } from 'http-status-codes';
-import { auth, authorize, validate } from '../../middlewares/index.js';
+import { auth, authorize, requireVerifiedEmail, validate } from '../../middlewares/index.js';
 import { ApiResponse, catchAsync } from '../../utils/index.js';
 import svc from './withdrawals.service.js';
 
@@ -28,6 +28,7 @@ sellerMoneyRouter.put(
 sellerMoneyRouter.post(
   '/me/withdrawals',
   ...seller,
+  requireVerifiedEmail,
   validate(z.object({ body: z.object({ amountVnd: z.number().int().positive() }) })),
   ok((req) => svc.requestWithdrawal(req.user, req.body), StatusCodes.CREATED),
 );
