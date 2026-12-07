@@ -167,7 +167,7 @@ test('mau: dang tra loi hop ky nang (brief task 4)', () => {
 });
 
 test('topic seed: 1-3 ky nang con cung nang luc, giao tuoi, co mau khong nhan nhan vat khac', () => {
-  assert.equal(topicsData.length, 5);
+  assert.equal(topicsData.length, 7);
   for (const topic of topicsData) {
     const codes = topic.subSkillCodes;
     assert.ok(Array.isArray(codes) && codes.length >= 1 && codes.length <= 3, topic.title);

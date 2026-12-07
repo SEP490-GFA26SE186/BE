@@ -6,6 +6,7 @@ import { auth, authorize, validate } from '../../middlewares/index.js';
 import { ApiResponse, catchAsync } from '../../utils/index.js';
 import admin from './admin.service.js';
 import finance from './finance.service.js';
+import scheduler, { MAX_ADVANCE_DAYS } from './scheduler.service.js';
 import refunds from '../refunds/refunds.service.js';
 
 const router = Router();
@@ -16,6 +17,25 @@ const page = z.coerce.number().int().min(1).default(1);
 const money = z.number({ invalid_type_error: 'Giá phải là số' }).int('Giá là số nguyên (đồng)').min(0).max(100_000_000);
 
 router.get('/overview', ...only, ok(() => admin.overview()));
+
+// Chay tay mot luot cron (dong don qua han, mo khoa doanh thu, kiem tra ngau nhien) — demo / van hanh.
+// advanceDays > 0: tua thoi gian, chi khi may chu bat SCHEDULER_TIME_TRAVEL.
+router.get('/scheduler', ...only, ok(() => scheduler.schedulerInfo()));
+router.post(
+  '/scheduler/run',
+  ...only,
+  validate(
+    z.object({
+      body: z
+        .object({
+          forceAudit: z.boolean().optional(),
+          advanceDays: z.number({ invalid_type_error: 'Số ngày phải là số' }).int('Số ngày là số nguyên').min(0).max(MAX_ADVANCE_DAYS, `Tối đa ${MAX_ADVANCE_DAYS} ngày`).optional(),
+        })
+        .default({}),
+    }),
+  ),
+  ok((req) => scheduler.runSchedulerNow(req.user, req.body ?? {})),
+);
 
 // Tai khoan
 router.get(

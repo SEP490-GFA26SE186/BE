@@ -32,6 +32,19 @@ export default {
   },
 
   '/admin/overview': { get: { tags: ['Admin'], summary: '[Admin] Badge menu: rút tiền / hoàn tiền / kháng nghị đang chờ', security: bearer, responses: { 200: { description: '{ navBadges }' } } } },
+  '/admin/scheduler': {
+    get: { tags: ['Admin'], summary: '[Admin] Trạng thái chạy tay tác vụ định kỳ', security: bearer, responses: { 200: { description: '{ timeTravelEnabled, maxAdvanceDays }' } } },
+  },
+  '/admin/scheduler/run': {
+    post: {
+      tags: ['Admin'],
+      summary: '[Admin] Chạy ngay một lượt tác vụ định kỳ (cron), có thể tua thời gian',
+      description: 'Chạy tay đúng 3 việc cron của worker (mặc định mỗi 15 phút), cùng hàm nên chạy chồng cũng không cấp trùng:\n- Đóng đơn chờ thanh toán đã quá hạn (`pending → expired`).\n- Mở khoá doanh thu người bán đã hết thời gian giữ (`market.earning_hold_days`).\n- Kiểm tra ngẫu nhiên: theo lịch mỗi tuần một đợt; `forceAudit: true` bỏ qua lịch tuần (vẫn chỉ chọn truyện chưa được xem trong 30 ngày).\n`advanceDays` (0–30, chỉ khi máy chủ đặt `SCHEDULER_TIME_TRAVEL=true`, nếu không → 403): hai việc đầu chạy như thể giờ là now + N ngày (mở khoá mọi khoản doanh thu đến hạn trong N ngày tới, đóng mọi đơn chờ sẽ hết hạn trong N ngày). Không sửa ngày tháng trong DB; kiểm tra ngẫu nhiên vẫn theo giờ thật.\nGhi nhật ký `scheduler.run`.',
+      security: bearer,
+      requestBody: { required: false, ...json(obj({ forceAudit: { type: 'boolean', default: false }, advanceDays: { type: 'integer', minimum: 0, maximum: 30, default: 0 } })) },
+      responses: { 200: { description: '{ ranAt, simulatedNow, advanceDays, ordersExpired, earningsReleased, auditsCreated, auditForced }' }, 403: { description: 'Chưa bật tua thời gian' } },
+    },
+  },
   '/admin/accounts': {
     get: {
       tags: ['Admin'],

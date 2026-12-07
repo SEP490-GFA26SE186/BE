@@ -49,6 +49,11 @@ const env = {
     checksumKey: process.env.PAYOS_CHECKSUM_KEY,
   },
   // Trang Web ma payOS tra nguoi dung ve sau khi thanh toan / huy (returnUrl, cancelUrl).
+  // Admin "Chay chu ky ngay" duoc tua thoi gian (advanceDays > 0): mo khoa doanh thu / dong don som.
+  // Doc luc goi (getter) de test bat / tat duoc. Mac dinh tat.
+  get schedulerTimeTravel() {
+    return process.env.SCHEDULER_TIME_TRAVEL === 'true';
+  },
   webUrl: (process.env.WEB_URL || 'http://localhost:5173').replace(/\/+$/, ''),
   brevo: {
     apiKey: process.env.BREVO_API_KEY,
