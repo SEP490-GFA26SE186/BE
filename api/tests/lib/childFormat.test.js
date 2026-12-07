@@ -19,7 +19,8 @@ const row = (over = {}) => ({
   character: {
     id: 'ch1', name: 'Bin', appearance: 'tóc ngắn', portraitImageKey: null, portraitStatus: 'none', deletedAt: null,
   },
-  _count: { bookshelfItems: 3, playSessions: 5 },
+  _count: { bookshelfItems: 3 },
+  completedStoriesCount: 5,
   ...over,
 });
 

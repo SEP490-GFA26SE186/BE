@@ -12,6 +12,7 @@ import { recommendTopics } from './lib/recommend.js';
 import { LAST_PORTRAIT_REQUEST } from '../characters/lib/portraitFailure.js';
 import { loadReportSettings } from '../pedagogy-settings/pedagogy-settings.service.js';
 import { loadAccess } from '../plans/plans.store.js';
+import { refundedStoryIds } from '../refunds/refunds.store.js';
 
 // Du phong khi DB cham: mac dinh 5 s cua Prisma co the khong du cho 4-5 truy van
 // (giong TX_OPTIONS cua module stories).
@@ -22,7 +23,6 @@ const CHILD_INCLUDE = {
   _count: {
     select: {
       bookshelfItems: true,
-      playSessions: { where: { status: 'completed' } },
     },
   },
 };
@@ -33,8 +33,27 @@ const findOwnChild = async (db, parentId, childId) => {
   return child;
 };
 
-const loadFormatted = async (db, childId) =>
-  formatChild(await db.childProfile.findUnique({ where: { id: childId }, include: CHILD_INCLUDE }));
+/**
+ * So truyen KHAC NHAU moi be da doc xong it nhat mot lan (doc lai khong tinh them), bo truyen da hoan tien
+ * (cung luat voi bao cao EQ). Map childId -> so truyen.
+ */
+async function completedStoryCounts(db, parentId, childIds) {
+  if (!childIds.length) return new Map();
+  const refunded = await refundedStoryIds(db, parentId);
+  const rows = await db.playSession.groupBy({
+    by: ['childId', 'storyId'],
+    where: { childId: { in: childIds }, status: 'completed', ...(refunded.length && { storyId: { notIn: refunded } }) },
+  });
+  const counts = new Map();
+  for (const r of rows) counts.set(r.childId, (counts.get(r.childId) ?? 0) + 1);
+  return counts;
+}
+
+const loadFormatted = async (db, childId) => {
+  const child = await db.childProfile.findUnique({ where: { id: childId }, include: CHILD_INCLUDE });
+  const counts = await completedStoryCounts(db, child.parentId, [child.id]);
+  return formatChild({ ...child, completedStoriesCount: counts.get(child.id) ?? 0 });
+};
 
 // Han muc theo hang tai khoan (Mien phi / Gia dinh, platform_settings limits.*).
 const getMaxChildrenQuota = async (parentId) => (await loadAccess(prisma, parentId)).maxChildren;
@@ -104,7 +123,8 @@ const getChildren = async (parentId) => {
     orderBy: { createdAt: 'asc' },
     include: CHILD_INCLUDE,
   });
-  return children.map((c) => formatChild(c));
+  const counts = await completedStoryCounts(prisma, parentId, children.map((c) => c.id));
+  return children.map((c) => formatChild({ ...c, completedStoriesCount: counts.get(c.id) ?? 0 }));
 };
 
 const getChildById = async (parentId, childId) => {
@@ -178,12 +198,12 @@ const RECENT_STORIES = 3;
 
 /**
  * Cau tra loi tinh muc: luot doc dau, co diem, checkpoint khong bi Specialist gan co, co ky nang con
- * (cau cu khong co sub_skill_id khong vao bao cao moi) — moi -> cu.
+ * (cau cu khong co sub_skill_id khong vao bao cao moi), bo truyen da hoan tien (refundedStoryIds) — moi -> cu.
  */
-const scoredAnswers = (childId, select) =>
+const scoredAnswers = (child, refunded, select) =>
   prisma.checkpointAnswer.findMany({
     where: {
-      session: { childId, isFirstPlay: true },
+      session: { childId: child.id, isFirstPlay: true, ...(refunded.length && { storyId: { notIn: refunded } }) },
       score: { not: null },
       subSkillId: { not: null },
       checkpoint: { excluded: false },
@@ -208,10 +228,10 @@ const EVIDENCE_SELECT = {
   },
 };
 
-/** Luot doc gan nhat (moi -> cu), moi truyen mot lan. */
-async function recentSessions(childId, { firstPlayOnly = false } = {}) {
+/** Luot doc gan nhat (moi -> cu), moi truyen mot lan; bo truyen da hoan tien. */
+async function recentSessions(childId, refunded, { firstPlayOnly = false } = {}) {
   const sessions = await prisma.playSession.findMany({
-    where: { childId, ...(firstPlayOnly && { isFirstPlay: true }) },
+    where: { childId, ...(firstPlayOnly && { isFirstPlay: true }), ...(refunded.length && { storyId: { notIn: refunded } }) },
     orderBy: { lastActivityAt: 'desc' },
     take: 30,
     select: { id: true, storyId: true, story: { select: { topicId: true } } },
@@ -221,7 +241,7 @@ async function recentSessions(childId, { firstPlayOnly = false } = {}) {
 }
 
 /** Muc nang luc / ky nang con + topic goi y cho mot be tu cac cau tra loi da loc. */
-async function computeReport(child, rows) {
+async function computeReport(child, rows, refunded) {
   const subIds = [...new Set(rows.map((r) => r.subSkillId))];
   const [settings, skills, subSkills, topics, recent] = await Promise.all([
     loadReportSettings(),
@@ -239,7 +259,7 @@ async function computeReport(child, rows) {
         subSkills: { select: { subSkill: { select: { id: true, nameVi: true } } } },
       },
     }),
-    recentSessions(child.id),
+    recentSessions(child.id, refunded),
   ]);
   const levels = buildEqLevels(rows, skills, subSkills, settings);
   const recommendations = recommendTopics({
@@ -262,13 +282,14 @@ async function computeReport(child, rows) {
  */
 const getChildEqReport = async (parentId, childId) => {
   const child = await findOwnChild(prisma, parentId, childId);
-  const rows = (await scoredAnswers(child.id, LEVEL_SELECT)).map((r) => ({ ...r, score: Number(r.score) }));
-  return (await computeReport(child, rows)).report;
+  const refunded = await refundedStoryIds(prisma, child.parentId);
+  const rows = (await scoredAnswers(child, refunded, LEVEL_SELECT)).map((r) => ({ ...r, score: Number(r.score) }));
+  return (await computeReport(child, rows, refunded)).report;
 };
 
 /** Goi y tro chuyen: 3 truyen be doc gan nhat (luot dau, moi trang thai). */
-async function loadConversation(childId) {
-  const sessions = await recentSessions(childId, { firstPlayOnly: true });
+async function loadConversation(childId, refunded) {
+  const sessions = await recentSessions(childId, refunded, { firstPlayOnly: true });
   if (!sessions.length) return [];
   const [stories, reflections] = await Promise.all([
     prisma.story.findMany({
@@ -311,10 +332,11 @@ async function loadConversation(childId) {
  */
 const getChildEqJourney = async (parentId, childId, { weeks = 8 } = {}) => {
   const child = await findOwnChild(prisma, parentId, childId);
-  const answers = (await scoredAnswers(child.id, EVIDENCE_SELECT)).map((a) => ({ ...a, score: Number(a.score) }));
+  const refunded = await refundedStoryIds(prisma, child.parentId);
+  const answers = (await scoredAnswers(child, refunded, EVIDENCE_SELECT)).map((a) => ({ ...a, score: Number(a.score) }));
   const [{ report, skills, subSkills, settings }, conversation] = await Promise.all([
-    computeReport(child, answers),
-    loadConversation(child.id),
+    computeReport(child, answers, refunded),
+    loadConversation(child.id, refunded),
   ]);
   return {
     ...report,

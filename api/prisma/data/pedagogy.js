@@ -177,7 +177,7 @@ export const SUB_SKILLS = [
         pageSetup:
           '{NV1} vừa thử một việc chưa thành (bức vẽ chưa giống, viết chữ còn xiên, nhảy dây vấp chân) và đang thấy tiếc hoặc nản; cảm xúc gọi tên rõ. Không có ai chê cười hay so sánh {NV1} với người khác.',
         correctDesc:
-          'Một câu tự nói ngắn, ví dụ "Mình chưa vững, tập thêm nhé".',
+          'Một câu tự nói ngắn, ví dụ "Mình chưa vững, tập thêm".',
         distractorDesc:
           'Hai câu tự nói hợp lý với trẻ nhưng không giúp {NV1} cố tiếp: một câu cho rằng mình sẽ không bao giờ làm được ("Mình không có khiếu"), và một câu đổ cho đồ vật hoặc may rủi ("Tại cái bút xấu").',
         hintGuidance: 'Nhắc rằng {NV1} đã từng tập và tiến bộ ở một việc khác trong truyện, không nói ra đáp án.',
@@ -353,7 +353,7 @@ export const SUB_SKILLS = [
         questionFrame: 'Theo {NV1}, vì sao {NV2} lại làm như vậy?',
         pageSetup:
           'Một sự việc xảy ra với {NV2} (không biết điều {NV1} biết, bị lấy mất chỗ ngồi quen, nhận món quà không như mong đợi) và {NV2} có phản ứng thấy rõ. Lời kể cho đủ manh mối về điều {NV2} biết hoặc muốn, nhưng không giải thích thẳng lý do.',
-        correctDesc: 'Lý do theo đúng điều {NV2} biết hoặc muốn, dựa trên manh mối trong lời kể.',
+        correctDesc: 'Lý do khớp điều {NV2} biết hoặc muốn trong truyện.',
         distractorDesc:
           'Hai lý do hợp lý nhưng rõ là sai: một lý do theo điều {NV1} biết hoặc muốn chứ không phải của {NV2} (nhìn bằng mắt mình), và một lý do không có trong truyện. Không đánh đố, không đùa cợt.',
         hintGuidance: 'Nhắc lại điều {NV2} đã thấy, đã nói hoặc đã mong ở trang trước, không nói ra đáp án.',
@@ -370,7 +370,7 @@ export const SUB_SKILLS = [
         questionFrame: '{NV1} đoán xem, bạn ấy đang mong điều gì?',
         pageSetup:
           'Có một nhân vật phụ không có tên riêng (bạn mới trong lớp, em bé hàng xóm, bà cụ ở công viên) với hành động cho thấy một mong muốn (đứng nhìn các bạn chơi, cầm món đồ ngập ngừng). Câu hỏi gọi nhân vật này bằng danh xưng chung ("bạn ấy", "em bé", "bà"). Không nói thẳng mong muốn đó.',
-        correctDesc: 'Mong muốn đúng với hành động và hoàn cảnh của nhân vật phụ trong lời kể (ví dụ "được chơi cùng").',
+        correctDesc: 'Điều nhân vật phụ thật sự mong, ví dụ "được chơi cùng".',
         distractorDesc:
           'Hai mong muốn hợp lý nhưng rõ là sai: một mong muốn của chính {NV1} khác hẳn đáp án đúng, và một mong muốn trái với hành động đã kể. Không đánh đố.',
         hintGuidance: 'Nhắc lại việc nhân vật phụ đang làm ở trang trước (ví dụ "bạn ấy cứ đứng nhìn"), không nói ra đáp án.',
@@ -457,7 +457,7 @@ export const SUB_SKILLS = [
         pageSetup:
           'Một nhân vật phụ không có tên riêng (bạn mới, em bé, bà) đang buồn, ngượng hoặc lo vì một chuyện nhỏ (vẽ chưa đẹp, làm đổ nước, chưa quen ai); cảm xúc gọi tên rõ. Câu hỏi gọi nhân vật này bằng danh xưng chung.',
         correctDesc:
-          'Một câu ân cần, ví dụ "Không sao đâu, tớ giúp cậu nhé".',
+          'Một câu ân cần, ví dụ "Không sao, tớ giúp cậu nhé".',
         distractorDesc:
           'Hai câu trẻ có thể buột miệng nói nhưng rõ là không làm bạn ấy dễ chịu hơn: một câu nói thật nhưng làm bạn buồn thêm ("Bức vẽ xấu thật"), và một câu không liên quan đến chuyện của bạn ấy. Không chế giễu.',
         hintGuidance: 'Nhắc lại bạn ấy đang lo hay buồn vì chuyện gì ở trang trước, không nói ra đáp án.',
@@ -533,7 +533,7 @@ export const SUB_SKILLS = [
         questionFrame: '{NV1} thấy {NV2} giỏi ở điều gì?',
         pageSetup:
           '{NV2} làm tốt một việc cụ thể trước mắt {NV1} (gấp máy bay giấy bay xa, kiên nhẫn dỗ em bé, nhớ đường về nhà). Tả việc làm và kết quả, không nói thẳng điểm mạnh, không so sánh ai giỏi hơn ai.',
-        correctDesc: 'Đúng điểm mạnh {NV2} vừa thể hiện trong lời kể, nói bằng lời trẻ con.',
+        correctDesc: 'Đúng điểm mạnh {NV2} vừa thể hiện, nói bằng lời trẻ con.',
         distractorDesc:
           'Hai điểm mạnh hợp lý nhưng không phải điều lời kể cho thấy ở {NV2}: một điểm mạnh của chính {NV1}, và một điểm mạnh không có trong truyện.',
         hintGuidance: 'Nhắc lại việc {NV2} vừa làm ở trang trước, không nói ra đáp án.',
@@ -549,7 +549,7 @@ export const SUB_SKILLS = [
         questionFrame: '{NV1} thấy người ấy có điểm gì đáng quý?',
         pageSetup:
           'Một nhân vật phụ không có tên riêng (bà, cô giáo, bạn cùng bàn, chú bán hàng) làm một việc thể hiện điểm đáng quý (kiên nhẫn dạy {NV1} buộc dây giày, khéo tay sửa đồ chơi). Câu hỏi gọi nhân vật này bằng danh xưng chung. Không nói thẳng điểm đáng quý, không so sánh.',
-        correctDesc: 'Đúng điểm đáng quý mà hành động của nhân vật phụ cho thấy (kiên nhẫn, khéo tay, tốt bụng…).',
+        correctDesc: 'Điểm đáng quý nhân vật phụ thể hiện, ví dụ tốt bụng.',
         distractorDesc:
           'Hai điểm hợp lý nhưng không phải điều lời kể cho thấy: một điều về ngoại hình (áo đẹp), và một điểm mạnh không có trong truyện.',
         hintGuidance: 'Nhắc lại người ấy đã làm gì cho {NV1} ở trang trước, không nói ra đáp án.',
@@ -613,7 +613,7 @@ export const SUB_SKILLS = [
         pageSetup:
           `{NV1} thấy một nhóm bạn đang chơi một trò vui (xếp hình, nhảy lò cò, đá cầu) và muốn được chơi cùng; cảm xúc háo hức hoặc ngại ngùng gọi tên rõ. Các bạn trong nhóm có thể không có tên riêng. ${ROLE_CHOICE_PAGE}`,
         constructiveDesc:
-          'Lại gần, chào và hỏi "Cho tớ chơi với được không?" hoặc rủ một bạn chơi cùng mình.',
+          'Lại gần, chào rồi hỏi "Cho tớ chơi cùng được không?".',
         avoidantDesc: 'Đứng xa nhìn rồi về chơi một mình.',
         impulsiveDesc: 'Chạy thẳng vào giữa trò chơi và cầm lấy đồ chơi của nhóm mà chưa hỏi.',
         parentPrompts: [
@@ -657,7 +657,7 @@ export const SUB_SKILLS = [
         questionFrame: 'Cách nào giúp {NV1} và các bạn cùng chơi vui?',
         pageSetup:
           '{NV1} và các bạn (có thể không có tên riêng) cùng muốn chơi một món đồ hoặc một trò, đang chưa biết làm sao. Tả rõ có bao nhiêu đồ, bao nhiêu bạn, mỗi bạn muốn gì.',
-        correctDesc: 'Một cách chơi chung mà ai cũng được chơi (thay phiên theo lượt, chia đồ, chơi trò cần cả nhóm).',
+        correctDesc: 'Cách chơi chung để ai cũng được chơi: thay phiên, chia đồ.',
         distractorDesc:
           'Hai cách trẻ có thể nghĩ ra nhưng rõ là không giúp cả nhóm cùng vui: một cách chỉ một bạn được chơi, và một cách không giải quyết gì (ai cũng đứng chờ).',
         hintGuidance: 'Nhắc lại có mấy món đồ và mấy bạn cùng muốn chơi, không nói ra đáp án.',
@@ -734,7 +734,7 @@ export const SUB_SKILLS = [
         pageSetup:
           `Một hoặc vài bạn (có thể không có tên riêng) rủ {NV1} làm một việc nhỏ chưa ổn nhưng không nguy hiểm (trêu chọc một bạn khác, lấy kẹo trong tủ khi chưa xin, giấu dép của bạn). {NV1} lưỡng lự; cảm xúc gọi tên rõ. Không ai bị phạt. ${ROLE_CHOICE_PAGE}`,
         constructiveDesc:
-          'Nói "Tớ không làm đâu" một cách bình tĩnh, rủ các bạn làm việc khác, hoặc nói với người lớn.',
+          'Bình tĩnh từ chối, rủ làm việc khác hoặc báo người lớn.',
         avoidantDesc: 'Lặng lẽ bỏ đi chỗ khác, không nói gì với các bạn.',
         impulsiveDesc: 'Làm theo ngay cho các bạn khỏi chê mình.',
         parentPrompts: [
@@ -764,7 +764,7 @@ export const SUB_SKILLS = [
         pageSetup:
           `{NV1} gặp một việc quá sức hoặc chưa biết làm (với không tới kệ cao, mở nắp hộp quá chặt, lạc bạn trong siêu thị khi người lớn ở gần quầy). Có người lớn hoặc bạn ở gần để nhờ. ${ROLE_CHOICE_PAGE}`,
         constructiveDesc:
-          'Nhờ giúp bằng lời rõ ràng: "Bà ơi, bà giúp con với ạ", "Cậu giữ hộ tớ một bên nhé".',
+          'Nhờ giúp rõ ràng, ví dụ "Bà ơi, giúp con với ạ".',
         avoidantDesc: 'Cố làm một mình mãi rồi bỏ dở, không nói với ai.',
         impulsiveDesc: 'Khóc to và đòi người khác làm hộ ngay (không trèo lên cao, không làm gì nguy hiểm).',
         parentPrompts: [
@@ -779,7 +779,7 @@ export const SUB_SKILLS = [
         questionFrame: 'Bạn ấy đang cần giúp. {NV1} sẽ làm gì?',
         pageSetup:
           `Một nhân vật phụ không có tên riêng (bạn cùng lớp, em bé, bà) đang loay hoay với một việc nhỏ (làm rơi bút chì, xách túi nặng, chưa tìm thấy dép). Câu hỏi gọi nhân vật này bằng danh xưng chung. ${ROLE_CHOICE_PAGE}`,
-        constructiveDesc: 'Hỏi "Cậu có cần tớ giúp không?" rồi giúp một việc vừa sức, hoặc gọi người lớn tới.',
+        constructiveDesc: 'Hỏi "Cậu cần giúp không?", giúp vừa sức hoặc gọi người lớn.',
         avoidantDesc: 'Đi qua và nghĩ chắc sẽ có người khác giúp.',
         impulsiveDesc: 'Giằng lấy việc để làm hộ ngay mà không hỏi bạn ấy có muốn không.',
         parentPrompts: [
@@ -872,7 +872,7 @@ export const SUB_SKILLS = [
         questionFrame: '{NV1} lỡ làm hỏng đồ. {NV1} sẽ làm gì tiếp?',
         pageSetup:
           `{NV1} vô tình làm hỏng một món đồ trong nhà (làm vỡ bình hoa khi người lớn ở phòng bên, làm rách sách của anh). Không ai bị thương; nếu có mảnh vỡ thì {NV1} đứng xa, không tự nhặt. Người lớn trong truyện sẽ phản ứng bình tĩnh. ${ROLE_CHOICE_PAGE}`,
-        constructiveDesc: 'Nói thật với người lớn ("Con lỡ làm vỡ ạ") và xin cùng sửa hoặc dọn phần an toàn.',
+        constructiveDesc: 'Nhận lỗi với người lớn, xin cùng sửa hoặc dọn an toàn.',
         avoidantDesc: 'Đứng im lo lắng, chưa dám nói với ai.',
         impulsiveDesc: 'Vội nói "Không phải con!" hoặc đổ cho con mèo.',
         parentPrompts: [
@@ -901,7 +901,7 @@ export const SUB_SKILLS = [
         questionFrame: 'Gặp điều mới lạ, {NV1} sẽ làm gì?',
         pageSetup:
           `{NV1} gặp một điều mới, an toàn (món ăn quê ngoại chưa ăn bao giờ, trò chơi dân gian bạn mới chỉ, một cách xếp hình khác cách quen thuộc). Cảm xúc tò mò xen ngập ngừng gọi tên rõ. ${ROLE_CHOICE_PAGE}`,
-        constructiveDesc: 'Hỏi thêm, quan sát hoặc thử một chút rồi mới nói mình thấy thế nào.',
+        constructiveDesc: 'Hỏi thêm, quan sát hoặc thử chút rồi mới nói cảm nhận.',
         avoidantDesc: 'Lắc đầu không thử, quay về cái mình đã quen.',
         impulsiveDesc: 'Chê ngay "Kỳ quá, chẳng hay đâu!" khi chưa tìm hiểu.',
         parentPrompts: [
@@ -945,7 +945,7 @@ export const SUB_SKILLS = [
         questionFrame: 'Việc {NV1} vừa làm giúp gì cho mọi người?',
         pageSetup:
           '{NV1} vừa làm xong một việc nhỏ cho gia đình hoặc lớp (xếp dép gọn gàng, tưới cây của lớp, bày bát đũa). Trang trước cho thấy việc đó giúp người khác ra sao (bà không bị vấp, cây xanh tốt, cả nhà ăn cơm sớm hơn) nhưng không nói thẳng.',
-        correctDesc: 'Đúng điều tốt mà việc của {NV1} mang lại cho người khác trong lời kể.',
+        correctDesc: 'Đúng điều tốt mà việc {NV1} làm mang lại cho người khác.',
         distractorDesc:
           'Hai điều rõ là sai: một điều chỉ có lợi cho riêng {NV1} (được khen, được thưởng kẹo), và một điều không liên quan đến việc {NV1} làm.',
         hintGuidance: 'Nhắc lại ai đã được giúp sau việc {NV1} làm, không nói ra đáp án.',

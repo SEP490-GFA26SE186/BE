@@ -31,7 +31,10 @@ function formatCharacter(character) {
   };
 }
 
-/** child_profiles + include { character, _count: { bookshelfItems, playSessions(completed) } } -> ho so cho client. */
+/**
+ * child_profiles + include { character, _count: { bookshelfItems } } + completedStoriesCount (so truyen khac nhau
+ * da doc xong, tinh o service) -> ho so cho client.
+ */
 export function formatChild(child, now = new Date()) {
   return {
     id: child.id,
@@ -41,7 +44,7 @@ export function formatChild(child, now = new Date()) {
     preferredVoice: child.preferredVoice,
     character: formatCharacter(child.character),
     booksCount: child._count?.bookshelfItems ?? 0,
-    completedSessionsCount: child._count?.playSessions ?? 0,
+    completedSessionsCount: child.completedStoriesCount ?? 0,
     createdAt: child.createdAt,
     updatedAt: child.updatedAt,
   };

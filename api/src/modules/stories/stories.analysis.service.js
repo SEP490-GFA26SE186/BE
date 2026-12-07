@@ -140,7 +140,7 @@ export async function analyzeStory(user, body, { callAi = defaultCallAi, rng = M
     );
   }
 
-  const levels = child ? await loadChildSubSkillLevels(prisma, child.id, catalog.map((s) => s.id)) : null;
+  const levels = child ? await loadChildSubSkillLevels(prisma, child, catalog.map((s) => s.id)) : null;
   const needs = rankNeeds(catalog, levels, { rng });
 
   const appearance = await prisma.character.findMany({
