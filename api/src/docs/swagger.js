@@ -159,7 +159,7 @@ Mỗi API endpoint đều được chú thích rõ vai trò và điều kiện t
             },
           },
           booksCount: { type: 'integer', example: 8 },
-          completedSessionsCount: { type: 'integer', example: 14 },
+          completedSessionsCount: { type: 'integer', example: 6, description: 'Số truyện KHÁC NHAU bé đã đọc xong ít nhất một lần (đọc lại không tính thêm), bỏ truyện đã được hoàn tiền. Tên trường giữ nguyên cho tương thích.' },
           createdAt: { type: 'string', format: 'date-time', example: '2026-09-24T10:00:00.000Z' },
           updatedAt: { type: 'string', format: 'date-time', example: '2026-09-24T10:00:00.000Z' },
         },

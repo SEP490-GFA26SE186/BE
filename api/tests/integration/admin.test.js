@@ -223,3 +223,46 @@ test('tai chinh Admin: khoang thoi gian ngoai danh sach (2d, all) -> 400; 7d -> 
   }
   assert.equal((await call(admin.token, 'GET', '/admin/finance/summary?range=7d')).status, 200);
 });
+
+test('hoan tien truyen: cau tra loi cua be tren truyen da hoan khong vao bao cao EQ; mua lai -> tinh lai', { skip }, async () => {
+  const { listing } = await publishedListing(19000);
+  const buyer = await withPlan('FREE');
+  const kid = await createChild(buyer.user.id, 'Na');
+  const order = await buy(buyer, listingItem(listing, 19000));
+
+  // Be doc luot dau, tra loi 1 cau co diem tren ban published.
+  const sub = await prisma.eqSubSkill.findFirst({ where: { isActive: true }, include: { skill: true } });
+  const page = await prisma.storyPage.findFirst({ where: { storyId: listing.publishedStoryId }, orderBy: { pageOrder: 'asc' } });
+  const checkpoint =
+    (await prisma.storyCheckpoint.findFirst({ where: { storyId: listing.publishedStoryId } })) ??
+    (await prisma.storyCheckpoint.create({ data: { storyId: listing.publishedStoryId, afterPageId: page.id, type: 'reflection' } }));
+  const session = await prisma.playSession.create({ data: { childId: kid.id, storyId: listing.publishedStoryId, isFirstPlay: true, status: 'completed', completedAt: new Date() } });
+  await prisma.checkpointAnswer.create({ data: { sessionId: session.id, checkpointId: checkpoint.id, subSkillId: sub.id, skillId: sub.skillId, score: 1 } });
+
+  // Doc lai lan 2 (cung truyen) -> "truyen da doc xong" van chi 1.
+  await prisma.playSession.create({ data: { childId: kid.id, storyId: listing.publishedStoryId, isFirstPlay: false, status: 'completed', completedAt: new Date() } });
+
+  const items = async () => {
+    const res = await call(buyer.token, 'GET', `/children/${kid.id}/eq-journey`);
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    const comp = res.body.data.competencies.find((c) => c.caselCode === sub.skill.caselCode);
+    const overview = (await call(buyer.token, 'GET', `/children/${kid.id}/overview`)).body.data;
+    const listed = (await call(buyer.token, 'GET', '/children')).body.data;
+    const inList = (Array.isArray(listed) ? listed : listed.children).find((c) => c.id === kid.id).completedSessionsCount;
+    assert.equal(inList, overview.readingStats.completedStories, 'danh sach be va tong quan cung so');
+    return { items: comp.subSkills.find((s) => s.id === sub.id).items, evidence: res.body.data.evidence.length, completed: overview.readingStats.completedStories };
+  };
+  assert.deepEqual(await items(), { items: 1, evidence: 1, completed: 1 });
+
+  const req = await call(buyer.token, 'POST', `/payments/order-items/${order.items[0].id}/refund`, { reason: 'Truyện không như mô tả, bé không thích.' });
+  assert.equal(req.status, 201, JSON.stringify(req.body));
+  assert.deepEqual(await items(), { items: 1, evidence: 1, completed: 1 }, 'chua duyet -> van tinh');
+  const ok = await call(admin.token, 'POST', `/admin/refunds/${req.body.data.refund.id}/decision`, { approve: true, bankTransactionRef: 'FT26120800001' });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.deepEqual(await items(), { items: 0, evidence: 0, completed: 0 }, 'da hoan -> bo khoi bao cao');
+  assert.equal(await prisma.checkpointAnswer.count({ where: { sessionId: session.id } }), 1, 'khong xoa du lieu');
+
+  // Mua lai -> co quyen doc -> cau tra loi cu tinh lai.
+  await buy(buyer, listingItem(listing, 19000));
+  assert.deepEqual(await items(), { items: 1, evidence: 1, completed: 1 });
+});

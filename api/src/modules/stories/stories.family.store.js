@@ -3,6 +3,7 @@
 import { ageOf } from '../children/lib/childFormat.js';
 import { levelFor } from '../children/lib/eqLevels.js';
 import { loadReportSettings } from '../pedagogy-settings/pedagogy-settings.service.js';
+import { refundedStoryIds } from '../refunds/refunds.store.js';
 import { ageRangeOf, buildUsableCatalog } from './lib/familySkills.js';
 
 /** Ky nang con + mau dang bat + ban published moi nhat cua tung mau (giong TOPIC_SLOT_SELECT). */
@@ -38,7 +39,7 @@ export async function loadMainChild(db, parentId, storyCharacters) {
   if (!childId) return null;
   return db.childProfile.findFirst({
     where: { id: childId, parentId, deletedAt: null },
-    select: { id: true, birthDate: true },
+    select: { id: true, parentId: true, birthDate: true },
   });
 }
 
@@ -64,14 +65,15 @@ export async function loadConfirmedSubSkills(db, ids, { hasSecondary }) {
 
 /**
  * Muc cua be tren tung ky nang con trong `subSkillIds` (luot doc dau, co diem, checkpoint khong bi
- * loai — cung nguon voi bao cao EQ). Map subSkillId -> level | null.
+ * loai, bo truyen da hoan tien — cung nguon voi bao cao EQ). Map subSkillId -> level | null.
  */
-export async function loadChildSubSkillLevels(db, childId, subSkillIds) {
+export async function loadChildSubSkillLevels(db, child, subSkillIds) {
+  const refunded = await refundedStoryIds(db, child.parentId);
   const [settings, rows] = await Promise.all([
     loadReportSettings(db),
     db.checkpointAnswer.findMany({
       where: {
-        session: { childId, isFirstPlay: true },
+        session: { childId: child.id, isFirstPlay: true, ...(refunded.length && { storyId: { notIn: refunded } }) },
         score: { not: null },
         subSkillId: { in: subSkillIds },
         checkpoint: { excluded: false },

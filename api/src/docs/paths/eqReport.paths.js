@@ -59,7 +59,7 @@ const reportSchema = {
   },
 };
 
-const RULES = 'Chỉ câu chấm ở lượt đọc đầu, điểm dừng không bị Specialist gắn cờ, có kỹ năng con (câu cũ không có `subSkillId` không tính). Không trả điểm / %: chỉ mức độ. Báo cáo phản ánh mức hiểu qua tình huống trong truyện, không phải đánh giá hành vi.';
+const RULES = 'Chỉ câu chấm ở lượt đọc đầu, điểm dừng không bị Specialist gắn cờ, có kỹ năng con (câu cũ không có `subSkillId` không tính). Bỏ truyện mua trên chợ đã được hoàn tiền (không còn quyền đọc; mua lại thì tính lại), cả ở bằng chứng, gợi ý trò chuyện và topic gợi ý; dữ liệu không bị xoá. Không trả điểm / %: chỉ mức độ. Báo cáo phản ánh mức hiểu qua tình huống trong truyện, không phải đánh giá hành vi.';
 
 export default {
   '/children/{id}/eq-report': {
