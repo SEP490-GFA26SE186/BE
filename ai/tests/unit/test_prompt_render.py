@@ -11,7 +11,7 @@ def _sample() -> StoryGenerateRequest:
 
 
 def test_prompt_version_from_front_matter() -> None:
-    assert PROMPT_VERSION == "story.v3"
+    assert PROMPT_VERSION == "story.v3.1"
 
 
 def test_render_sample(settings) -> None:
@@ -20,7 +20,7 @@ def test_render_sample(settings) -> None:
     assert "{NV1}" in prompt  # the literal token survives (no str.format / f-string)
     assert str(req.limits.page_max_words) in prompt
     assert "$" not in prompt  # every placeholder substituted
-    assert "version: story.v3" not in prompt  # front matter is not sent to the model
+    assert "version: story.v3.1" not in prompt  # front matter is not sent to the model
     for page_id in req.pages:
         assert page_id in prompt
     for cp in req.checkpoints:
@@ -246,3 +246,10 @@ def test_render_guide_without_page_setup_gets_the_type_default(settings) -> None
     assert "Trang ngay trước điểm dừng problem_solving" in prompt
     # The guided types that do carry a page_setup do not get the default.
     assert "Trang ngay trước điểm dừng perspective" not in prompt
+
+
+def test_render_aims_checkpoint_text_below_hard_limit(settings) -> None:
+    # Checkpoint text gets a target (~3/4 of the limit) plus the hard limit, like pages do.
+    odd = render_story_prompt(make_frame("medium", limits=_ODD_LIMITS), settings)
+    for target, limit in ((23, 31), (21, 29), (32, 43), (35, 47)):
+        assert re.search(rf"nhắm khoảng {target} tiếng; tuyệt đối không quá {limit} tiếng", odd)

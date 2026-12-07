@@ -131,7 +131,7 @@ def _family_body(**over):
 def test_generate_family_ok(client) -> None:
     r = client.post(GENERATE, json=_family_body(), headers=H)
     assert r.status_code == 200, r.text
-    assert r.json()["prompt_version"] == "story.v3"
+    assert r.json()["prompt_version"] == "story.v3.1"
 
 
 def test_generate_family_prompt_sections(settings) -> None:

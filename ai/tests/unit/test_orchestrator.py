@@ -336,6 +336,19 @@ async def test_info_log_has_codes_of_discarded_attempt_but_no_story_text(
     assert "ngồi đọc sách" not in info
 
 
+async def test_info_log_names_the_overlong_field_without_story_text(frame, settings, caplog) -> None:
+    long_question = " ".join(["Bạn nhỏ trong vườn cảm thấy thế nào"] * 4) + "?"
+    first = set_checkpoint_field(good(frame), "k1", "question", long_question)
+    llm = ScriptedLLMProvider([result(first), result(good(frame))])
+    with caplog.at_level(logging.INFO, logger="app.core.story"):
+        await generate_story(frame, llm, settings)
+    info = "\n".join(r.getMessage() for r in caplog.records if r.levelno == logging.INFO)
+    assert f"story {frame.request_id} attempt 1 length:" in info
+    assert "'k1', question có 32 tiếng, tối đa" in info
+    assert "attempt 2 length" not in info
+    assert "trong vườn" not in info
+
+
 # ---- fix round 1: broadened fallback, empty attempt 1, no assert ----
 
 
