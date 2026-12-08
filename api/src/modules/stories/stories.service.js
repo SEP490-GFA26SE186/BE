@@ -15,7 +15,8 @@ import {
   formatStorySummary,
 } from './lib/storyFormat.js';
 import { loadStoryForRead, loadOwnedStory, lockForWrite } from './stories.access.js';
-import { VOICE_KEY } from './stories.narration.store.js';
+import { loadVoiceConfig } from './stories.narration.store.js';
+import { isVoiceCode, resolveVoice } from './lib/voices.js';
 import { blockedErrors, keywordIssues, storyTextTargets } from './lib/keywords.js';
 import { hasReadyImage } from './lib/cover.js';
 
@@ -123,13 +124,13 @@ export async function assertNoBlockedKeywords(db, storyId, paths) {
 }
 
 export const getDetail = async (db, storyId) => {
-  const [story, voiceRow, keywords] = await Promise.all([
+  const [story, voiceConfig, keywords] = await Promise.all([
     db.story.findUniqueOrThrow({ where: { id: storyId }, include: STORY_DETAIL_INCLUDE }),
-    db.platformSetting.findUnique({ where: { key: VOICE_KEY }, select: { value: true } }),
+    loadVoiceConfig(db),
     loadActiveKeywords(db),
   ]);
   // Thieu cau hinh giong: khong lam hong trang chi tiet; tien do bao thieu audio (khong doc duoc).
-  const voice = typeof voiceRow?.value === 'string' ? voiceRow.value.trim() : '';
+  const voice = resolveVoice(story.voice, voiceConfig);
   // Tu khoa trong chu hien tai (ca `warn` lan `block`) de editor hien canh bao ngay o doan do.
   const keywordWarnings = keywordIssues(storyTextTargets(story), keywords);
   return { ...formatStoryDetail(story, { voice }), keywordWarnings };
@@ -211,6 +212,18 @@ async function prepareFamily(user, data, { storyCharacters, tokenizedSituation, 
   return { plan, fields, subSkillRows, reflectionOnly: false };
 }
 
+/**
+ * Giong cua truyen moi: phu huynh chon; khong gui -> giong goi y cua be la nhan vat chinh
+ * (child_profiles.preferred_voice); khong co -> null (giong mac dinh).
+ */
+async function defaultVoice(data, storyCharacters) {
+  if (data.voice !== undefined) return data.voice;
+  const childId = storyCharacters.find((c) => c.isMain)?.childId;
+  if (!childId) return null;
+  const child = await prisma.childProfile.findUnique({ where: { id: childId }, select: { preferredVoice: true } });
+  return isVoiceCode(child?.preferredVoice) ? child.preferredVoice : null;
+}
+
 const createStory = async (user, data, { rng = Math.random } = {}) => {
   const { topicId, length, title, situation, characters, useAiImage = false, useTts = true } = data;
   // Thieu `entry` voi do dai AI -> topic; tu viet luon handwritten (spec A.1).
@@ -226,6 +239,7 @@ const createStory = async (user, data, { rng = Math.random } = {}) => {
   if (topic && !topic.isActive) throw ApiError.badRequest('Chủ đề này đã ngừng sử dụng, vui lòng chọn chủ đề khác.');
 
   const storyCharacters = await resolveStoryCharacters(prisma, user.id, characters);
+  const voice = await defaultVoice(data, storyCharacters);
   const children = await loadChildren(prisma, user.id);
   const nameContext = buildNameContext({ storyCharacters, children });
   const tokenizedSituation = tokenizeOrReject(situation?.trim() ? situation.trim() : null, nameContext);
@@ -270,6 +284,7 @@ const createStory = async (user, data, { rng = Math.random } = {}) => {
         ...(family && family.fields),
         useAiImage,
         useTts,
+        voice,
         status: 'draft',
       },
       select: { id: true },

@@ -2,9 +2,13 @@
 // Khong tinh credit (nguoi dung chot 2026-10-17): khong dung ai_requests, khong giu / hoan credit.
 import ApiError from '../../utils/ApiError.js';
 import { SEGMENT_TARGETS, childReadiness, fingerprintOf, narrationSegments, planNarration } from './lib/narration.js';
+import { resolveVoice, voicePresets } from './lib/voices.js';
 import { BLOCKED_LISTING_STATUSES } from '../monitoring/lib/monitoring.js';
 
+/** Giong mac dinh (ten preset VieNeu) cho truyen chua chon giong. */
 export const VOICE_KEY = 'tts.voice';
+/** Bang doi chieu ma giong -> preset (lib/voices.js), de len VOICE_PRESETS. */
+export const VOICES_KEY = 'tts.voices';
 
 /** Chu du de liet ke doan doc: trang, diem dung + phuong an, ten nhan vat. */
 export const NARRATION_STORY_INCLUDE = {
@@ -32,8 +36,7 @@ export async function loadReadiness(db, storyId) {
     include: { ...NARRATION_STORY_INCLUDE, narrationClips: { select: { segment: true, fingerprint: true, status: true } } },
   });
   if (!story) return null;
-  const row = await db.platformSetting.findUnique({ where: { key: VOICE_KEY }, select: { value: true } });
-  const voice = typeof row?.value === 'string' ? row.value.trim() : '';
+  const voice = resolveVoice(story.voice, await loadVoiceConfig(db));
   const readiness = childReadiness(story, story.narrationClips, voice);
   // Ban dang ban dang tam go / da go han (luong 7) -> be tam khong doc duoc, ke ca ban da mua.
   if (readiness.ready && story.kind === 'published') {
@@ -53,13 +56,27 @@ export function notReadyMessage({ reason, narration }) {
     : `Giọng đọc còn thiếu ${left}/${narration.total} đoạn. Hãy bấm hoàn tất lại hoặc thử lại giọng đọc.`;
 }
 
-/** Giong do Node quyet (§5.2), luon gui tuong minh cho ai/. Thieu / sai -> loi cau hinh 500. */
-export async function loadVoice(db) {
-  const row = await db.platformSetting.findUnique({ where: { key: VOICE_KEY }, select: { value: true } });
-  if (typeof row?.value !== 'string' || !row.value.trim()) {
-    throw ApiError.internal(`Thiếu cấu hình ${VOICE_KEY} trong platform_settings (chạy lại seed).`);
-  }
-  return row.value.trim();
+/** Cau hinh giong: { defaultVoice, presets }. Khong nem loi (trang chi tiet / cong san sang dung). */
+export async function loadVoiceConfig(db) {
+  const rows = await db.platformSetting.findMany({ where: { key: { in: [VOICE_KEY, VOICES_KEY] } }, select: { key: true, value: true } });
+  const valueOf = (key) => rows.find((r) => r.key === key)?.value;
+  return { defaultVoice: valueOf(VOICE_KEY), presets: voicePresets(valueOf(VOICES_KEY)) };
+}
+
+/**
+ * Ten preset gui cho ai/ cua truyen co ma giong `code` (stories.voice; null = mac dinh). Giong do Node
+ * quyet (§5.2), luon gui tuong minh. Thieu cau hinh -> loi 500.
+ */
+export async function loadVoice(db, code = null) {
+  const voice = resolveVoice(code, await loadVoiceConfig(db));
+  if (!voice) throw ApiError.internal(`Thiếu cấu hình ${VOICE_KEY} trong platform_settings (chạy lại seed).`);
+  return voice;
+}
+
+/** Truyen con doan dang cho / dang doc (doi giong luc nay se chong job). */
+export async function hasPendingNarration(db, storyId) {
+  const n = await db.narrationClip.count({ where: { storyId, status: { in: ['queued', 'generating'] } } });
+  return n > 0;
 }
 
 /**
@@ -152,11 +169,10 @@ export async function markClipGenerating(db, { clipId, round, attempt }) {
 export async function loadClipInput(db, clipId) {
   const clip = await db.narrationClip.findUnique({ where: { id: clipId } });
   if (!clip) return null;
-  const [story, voice] = await Promise.all([
-    db.story.findUnique({ where: { id: clip.storyId }, include: NARRATION_STORY_INCLUDE }),
-    loadVoice(db),
-  ]);
-  const seg = story && narrationSegments(story).find((s) => s.segment === clip.segment);
+  const story = await db.story.findUnique({ where: { id: clip.storyId }, include: NARRATION_STORY_INCLUDE });
+  if (!story) return null;
+  const voice = await loadVoice(db, story.voice);
+  const seg = narrationSegments(story).find((s) => s.segment === clip.segment);
   if (!seg || fingerprintOf(seg.text, voice) !== clip.fingerprint) return null;
   return { clip, storyId: clip.storyId, kind: seg.kind, targetId: seg.targetId, text: seg.text, voice };
 }

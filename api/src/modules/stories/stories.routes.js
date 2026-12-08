@@ -11,6 +11,8 @@ router.use(auth);
 
 // Bang gia AI viet truyen theo do dai (khai bao truoc '/:id' de khong bi hieu la id).
 router.get('/ai-pricing', storiesController.getAiPricing);
+// Danh sach giong doc (3 mien x nam/nu) kem doan nghe thu.
+router.get('/voices', storiesController.getVoices);
 // Phan tich loi ke "Ke chuyen nha minh" (spec family-story §5.1) — chi phu huynh.
 router.post('/analyze', authorize('parent'), validate(storiesValidation.analyzeStory), storiesController.analyzeStory);
 
@@ -28,6 +30,8 @@ router
 
 // Anh bia = anh mot canh; null = canh 1 (chi phu huynh, chu truyen).
 router.put('/:id/cover', authorize('parent'), validate(storiesValidation.setCover), storiesController.setCover);
+// Giong doc cua truyen; da hoan tat thi doc lai ca truyen (khong tinh credit).
+router.put('/:id/voice', authorize('parent'), validate(storiesValidation.setVoice), storiesController.setVoice);
 router.put('/:id/characters', validate(storiesValidation.bindCharacters), storiesController.bindCharacters);
 
 // ---- Editor (spec §4.2) ----

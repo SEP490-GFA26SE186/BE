@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { VOICE_CODES } from './lib/voices.js';
 
 const STORY_LENGTHS = ['short', 'medium', 'long', 'custom'];
 const AI_LENGTHS = ['short', 'medium', 'long'];
@@ -10,6 +11,8 @@ const OPTION_ROLES = ['constructive', 'avoidant', 'impulsive'];
 const NEEDS_TARGET = ['emotion_other', 'perspective'];
 
 const uuid = (label) => z.string().uuid(`${label} không hợp lệ`);
+// Ma giong doc (lib/voices.js); null = giong mac dinh cua nen tang.
+const voice = z.enum(VOICE_CODES, { error: 'Giọng đọc không hợp lệ' }).nullable();
 
 const storyParams = z.object({ id: uuid('ID truyện') });
 const pageParams = storyParams.extend({ pageId: uuid('ID trang') });
@@ -65,6 +68,7 @@ const createStory = z.object({
       scored: z.boolean().optional(),
       useAiImage: z.boolean().default(false),
       useTts: z.boolean().default(true),
+      voice: voice.optional(),
     })
     .superRefine((b, ctx) => {
       const issue = (path, message) => ctx.addIssue({ code: 'custom', path: [path], message });
@@ -207,7 +211,14 @@ const setCover = z.object({
   body: z.object({ sceneId: uuid('Mã cảnh').nullable({ error: 'Cần gửi sceneId (mã cảnh hoặc null)' }) }),
 });
 
+// Doi giong doc cua truyen rieng.
+const setVoice = z.object({
+  params: storyParams,
+  body: z.object({ voice: voice.optional() }).refine((b) => b.voice !== undefined, { message: 'Cần gửi voice (mã giọng hoặc null)', path: ['voice'] }),
+});
+
 export default {
+  setVoice,
   createStory,
   analyzeStory,
   getStories,

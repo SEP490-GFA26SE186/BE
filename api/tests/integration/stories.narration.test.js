@@ -25,9 +25,10 @@ after(async () => {
 });
 
 /** Truyen tu viet 4 trang da co chu, nhan vat Bin (gan con Bin) + Mít. */
-async function setup({ useTts = true } = {}) {
+async function setup({ useTts = true, voice, preferredVoice } = {}) {
   const { user, token } = await createParent();
   const childBin = await createChild(user.id, 'Bin');
+  if (preferredVoice) await prisma.childProfile.update({ where: { id: childBin.id }, data: { preferredVoice } });
   const bin = await createCharacter(user.id, 'Bin', { childId: childBin.id });
   const mit = await createCharacter(user.id, 'Mít');
   const res = await api.request('POST', '/stories', {
@@ -37,6 +38,7 @@ async function setup({ useTts = true } = {}) {
       length: 'custom',
       title: 'Bin và Mít',
       useTts,
+      ...(voice !== undefined && { voice }),
       characters: [
         { characterId: bin.id, isMain: true },
         { characterId: mit.id, isMain: false },
@@ -193,4 +195,47 @@ test('phien ban moi dung lai audio ban truoc: doan chu giong het chep clip ready
   const fromKeys = new Set((await prisma.storyPage.findMany({ where: { storyId: from.story.id } })).map((p) => p.audioKey));
   assert.ok(rows.filter((_, i) => i !== 2).every((p) => p.audioStatus === 'ready' && fromKeys.has(p.audioKey)));
   assert.equal(rows[2].audioKey, null);
+});
+
+test('giong khi tao truyen: gui voice -> dung; khong gui -> giong goi y cua be la nhan vat chinh', { skip }, async () => {
+  const chosen = await setup({ voice: 'northern_male', preferredVoice: 'central_female' });
+  assert.equal(chosen.story.voice, 'northern_male');
+  const fromChild = await setup({ preferredVoice: 'central_female' });
+  assert.equal(fromChild.story.voice, 'central_female');
+  const none = await setup();
+  assert.equal(none.story.voice, null);
+});
+
+test('doi giong sau khi doc xong: doc lai ca truyen bang preset moi, tam chua san sang; dang doc -> 409', { skip }, async () => {
+  const { user, token, story } = await setup();
+  const q = recorder();
+  await editor.reviewStory(user, story.id, { enqueue: q.enqueue });
+  for (const job of q.batches[0]) await finishClip(job);
+
+  const res = await api.request('PUT', `/stories/${story.id}/voice`, { token, body: { voice: 'bogus' } });
+  assert.equal(res.status, 400);
+
+  const changed = await narration.setVoice(user, story.id, 'central_male', { enqueue: q.enqueue });
+  assert.equal(changed.voice, 'central_male');
+  assert.equal(changed.readiness.ready, false);
+  assert.equal(q.batches[1].length, 4, 'doc lai moi doan');
+  const input = await store.loadClipInput(prisma, q.batches[1][0].clipId);
+  assert.equal(input.voice, 'Quang Sơn');
+
+  // Gui dung giong dang dung -> khong lam gi, ke ca khi dang doc.
+  await narration.setVoice(user, story.id, 'central_male', { enqueue: q.enqueue });
+  assert.equal(q.batches.length, 2);
+  await assert.rejects(() => narration.setVoice(user, story.id, 'northern_female', { enqueue: q.enqueue }), { statusCode: 409 });
+
+  for (const job of q.batches[1]) await finishClip(job);
+  const detail = await api.request('GET', `/stories/${story.id}`, { token });
+  assert.equal(detail.body.data.story.readiness.ready, true);
+});
+
+test('doi giong truoc khi hoan tat: chi luu, khong dua di doc', { skip }, async () => {
+  const { user, story } = await setup();
+  const q = recorder();
+  const detail = await narration.setVoice(user, story.id, 'southern_male', { enqueue: q.enqueue });
+  assert.equal(detail.voice, 'southern_male');
+  assert.equal(q.batches.length, 0);
 });

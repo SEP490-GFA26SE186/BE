@@ -129,6 +129,16 @@ const redrawScene = catchAsync(async (req, res) => {
   return ApiResponse.success(res, { statusCode: 202, message: 'Đang vẽ lại cảnh', data: result });
 });
 
+const setVoice = catchAsync(async (req, res) => {
+  const story = await narrationService.setVoice(req.user, req.params.id, req.body.voice);
+  return ApiResponse.success(res, { message: 'Đã đổi giọng đọc', data: { story } });
+});
+
+const getVoices = catchAsync(async (req, res) => {
+  const voices = await narrationService.listVoices();
+  return ApiResponse.success(res, { data: { voices } });
+});
+
 const getAiPricing = catchAsync(async (req, res) => {
   const pricing = await generationService.getAiPricing();
   return ApiResponse.success(res, { data: pricing });
@@ -162,6 +172,8 @@ export default {
   deleteCheckpoint,
   reviewStory,
   retryNarration,
+  setVoice,
+  getVoices,
   generateStory,
   getGeneration,
   getAiPricing,

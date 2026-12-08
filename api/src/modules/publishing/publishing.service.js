@@ -171,6 +171,7 @@ export async function createListing(user, body, narrationOptions, { previousList
         scored: story.scored,
         useAiImage: story.useAiImage, // tranh ve tu mo ta ngoai hinh, khong co ten -> theo sang ban dang ban
         useTts: story.useTts, // theo lua chon cua tac gia; audio sinh lai bang ten chung ben duoi
+        voice: story.voice, // giong tac gia chon
         status: 'ready',
         reviewedAt: new Date(),
         storyCharacters: { create: story.storyCharacters.map((c) => ({ token: c.token, aliasName: aliasOf.get(c.token), isMain: c.isMain })) },
@@ -232,7 +233,7 @@ export async function createListing(user, body, narrationOptions, { previousList
     await tx.moderationReview.create({ data: { listingId: created.id, reviewType: 'submission' } });
     if (previousListingId && story.useTts) {
       const live = await tx.listing.findUniqueOrThrow({ where: { id: previousListingId }, select: { publishedStoryId: true } });
-      await reuseNarration(tx, copy.id, live.publishedStoryId, await loadVoice(tx));
+      await reuseNarration(tx, copy.id, live.publishedStoryId, await loadVoice(tx, story.voice));
     }
     return {
       listing: await tx.listing.findUniqueOrThrow({ where: { id: created.id }, include: LISTING_INCLUDE }),
@@ -439,7 +440,7 @@ async function assertClaimed(moderator, review, now) {
 export async function getReview(moderator, reviewId, { now = new Date() } = {}) {
   const review = await loadReview(reviewId);
   const story = await prisma.story.findUniqueOrThrow({ where: { id: review.listing.publishedStoryId }, include: STORY_DETAIL_INCLUDE });
-  const detail = formatStoryDetail(story, { voice: await loadVoice(prisma) });
+  const detail = formatStoryDetail(story, { voice: await loadVoice(prisma, story.voice) });
   return {
     review: {
       id: review.id,

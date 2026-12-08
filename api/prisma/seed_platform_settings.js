@@ -79,6 +79,19 @@ export const platformSettingsData = [
   // Giọng đọc kể truyện (spec TTS §5.2): preset VieNeu, Node luôn gửi tường minh. Đổi giọng làm
   // lệch vân tay mọi đoạn -> các truyện phải hoàn tất lại để đọc bằng giọng mới.
   { key: 'tts.voice', value: 'Kim Thanh' },
+  // Giong theo truyen (2026-12-08): ma giong -> preset VieNeu (stories/lib/voices.js). Doi preset cua mot
+  // ma lam cac truyen dung ma do phai doc lai.
+  {
+    key: 'tts.voices',
+    value: {
+      northern_female: 'Ngọc Linh',
+      northern_male: 'Thiện Minh',
+      central_female: 'Ngọc Trân',
+      central_male: 'Quang Sơn',
+      southern_female: 'Kim Thanh',
+      southern_male: 'Đức Trí',
+    },
+  },
   // Chợ truyện (người dùng chốt 2026-10-18): người bán nhận 80% giá niêm yết, doanh thu giữ 3 ngày
   // (để xử lý hoàn tiền) rồi mới rút được. Rút tối thiểu 50.000đ.
   { key: 'market.seller_share_rate', value: 0.8 },
