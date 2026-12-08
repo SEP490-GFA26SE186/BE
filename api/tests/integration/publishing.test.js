@@ -347,3 +347,19 @@ test('danh sach Sang tac truyen: publication private -> pending -> public (ngay 
   await prisma.listing.update({ where: { id: listing.id }, data: { status: 'suspended' } });
   assert.equal((await stateOf()).state, 'suspended');
 });
+
+test('loc Sang tac truyen theo publication + meta.counts', { skip }, async () => {
+  const s = await approvedSeller();
+  const before = await call(s.token, 'GET', '/stories?publication=private');
+  assert.ok(before.body.data.some((x) => x.id === s.story.id));
+  assert.equal(before.body.meta.counts.private, 1);
+  assert.equal(before.body.meta.counts.public, 0);
+
+  const { listing } = (await call(s.token, 'POST', '/listings', listingBody(s))).body.data;
+  await prisma.listing.update({ where: { id: listing.id }, data: { status: 'published', publishedAt: new Date() } });
+  const pub = await call(s.token, 'GET', '/stories?publication=public');
+  assert.deepEqual(pub.body.data.map((x) => x.id), [s.story.id]);
+  assert.deepEqual(pub.body.meta.counts, { public: 1, pending: 0, suspended: 0, private: 0 });
+  assert.equal((await call(s.token, 'GET', '/stories?publication=private')).body.data.length, 0);
+  assert.equal((await call(s.token, 'GET', '/stories?publication=abc')).status, 400);
+});

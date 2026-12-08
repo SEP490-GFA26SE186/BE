@@ -6,10 +6,11 @@ import ApiError from '../../utils/ApiError.js';
 import { checkoutOrder } from '../billing/billing.service.js';
 import { loadMarketSettings } from '../billing/billing.store.js';
 import { COVER_SELECT, formatCover } from '../stories/lib/cover.js';
+import { RANKING_SELECT, compareBestSelling } from './lib/ranking.js';
 
 const vnd = (v) => (v == null ? null : Number(v));
+// best_selling khong co o day: xep bang compareBestSelling (luot mua + mien phi, danh gia) — xem rankedPage.
 const SORTS = {
-  best_selling: [{ purchaseCount: 'desc' }, { publishedAt: 'desc' }],
   newest: [{ publishedAt: 'desc' }],
   rating: [{ ratingAvg: { sort: 'desc', nulls: 'last' } }, { ratingCount: 'desc' }],
   price_asc: [{ priceVnd: 'asc' }, { publishedAt: 'desc' }],
@@ -60,6 +61,19 @@ async function ownedListingIds(userId, listingIds) {
   return new Set(rows.map((r) => r.listingId));
 }
 
+/**
+ * "Ban chay": Prisma khong xep duoc theo tong hai cot + nhieu tieu chi -> lay cot xep hang cua moi truyen
+ * khop dieu kien (Cho truyen co vai tram truyen), xep bang compareBestSelling, roi nap day du dung trang can.
+ * @returns {Promise<[number, object[]]>} [total, rows da xep]
+ */
+async function rankedPage(where, { skip = 0, take }) {
+  const all = await prisma.listing.findMany({ where, select: RANKING_SELECT });
+  const ids = all.sort(compareBestSelling).slice(skip, skip + take).map((l) => l.id);
+  const rows = await prisma.listing.findMany({ where: { id: { in: ids } }, include: LISTING_INCLUDE });
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  return [all.length, ids.map((id) => byId.get(id)).filter(Boolean)];
+}
+
 /** GET /market/listings — chi truyen `published`. */
 export async function listListings(user, { search, competency = 'all', age = 'all', priceMin, priceMax, narration = 'all', sort = 'best_selling', page = 1, limit = 8 }) {
   const keyword = search?.trim();
@@ -84,10 +98,12 @@ export async function listListings(user, { search, competency = 'all', age = 'al
       ],
     }),
   };
-  const [total, rows] = await Promise.all([
-    prisma.listing.count({ where }),
-    prisma.listing.findMany({ where, orderBy: SORTS[sort] ?? SORTS.best_selling, skip: (page - 1) * limit, take: limit, include: LISTING_INCLUDE }),
-  ]);
+  const [total, rows] = SORTS[sort]
+    ? await Promise.all([
+        prisma.listing.count({ where }),
+        prisma.listing.findMany({ where, orderBy: SORTS[sort], skip: (page - 1) * limit, take: limit, include: LISTING_INCLUDE }),
+      ])
+    : await rankedPage(where, { skip: (page - 1) * limit, take: limit });
   const owned = await ownedListingIds(user?.id, rows.map((r) => r.id));
   return {
     items: rows.map((r) => formatCard(r, owned.has(r.id))),
@@ -149,12 +165,7 @@ export async function getSellerProfile(user, sellerId) {
     select: { userId: true, displayName: true, bio: true, expertise: true, totalSales: true, ratingAvg: true, createdAt: true },
   });
   if (!seller) throw ApiError.notFound('Không tìm thấy người bán.');
-  const rows = await prisma.listing.findMany({
-    where: { sellerId, ...SELLABLE },
-    orderBy: SORTS.best_selling,
-    take: 60,
-    include: LISTING_INCLUDE,
-  });
+  const [, rows] = await rankedPage({ sellerId, ...SELLABLE }, { take: 60 });
   const owned = await ownedListingIds(user?.id, rows.map((r) => r.id));
   const ratingCount = rows.reduce((n, r) => n + r.ratingCount, 0);
   return {

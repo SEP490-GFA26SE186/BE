@@ -24,6 +24,7 @@ const getStories = catchAsync(async (req, res) => {
     page: result.page,
     limit: result.limit,
     total: result.total,
+    meta: { counts: result.counts },
   });
 });
 

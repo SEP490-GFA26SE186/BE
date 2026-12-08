@@ -28,6 +28,28 @@ export function publicationOf(listings = []) {
   return { state, publishedAt };
 }
 
+export const PUBLICATION_STATES = ['public', 'pending', 'suspended', 'private'];
+
+/** Co ban sao chua xoa voi listing thuoc `statuses`. */
+const copyWith = (statuses) => ({
+  copies: { some: { kind: 'published', deletedAt: null, listing: { status: { in: statuses } } } },
+});
+
+/**
+ * Dieu kien Prisma (bang stories) loc theo `state` — cung thu tu uu tien voi publicationOf:
+ * public > suspended > pending > private.
+ */
+export function publicationWhere(state) {
+  const PUB = copyWith(['published']);
+  const SUS = copyWith(['suspended']);
+  const PEN = copyWith([...PENDING]);
+  if (state === 'public') return PUB;
+  if (state === 'suspended') return { AND: [SUS, { NOT: PUB }] };
+  if (state === 'pending') return { AND: [PEN, { NOT: PUB }, { NOT: SUS }] };
+  if (state === 'private') return { AND: [{ NOT: PUB }, { NOT: SUS }, { NOT: PEN }] };
+  return {};
+}
+
 /** Include Prisma: listing cua moi ban sao chua xoa. */
 export const PUBLICATION_INCLUDE = {
   copies: {

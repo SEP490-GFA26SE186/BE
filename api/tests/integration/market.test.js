@@ -277,3 +277,25 @@ test('mua lai truyen da co quyen doc -> 409, khong tao don moi', { skip }, async
   assert.equal(again.status, 409, JSON.stringify(again.body));
   assert.equal(await prisma.order.count({ where: { buyerId: buyer.user.id } }), orders);
 });
+
+test('ban chay: xep theo luot mua (tra tien + mien phi), roi diem danh gia, roi so danh gia; seller profile cung thu tu', { skip }, async () => {
+  const tag = `Xếp hạng ${Date.now()}`;
+  const make = async (name, data) => {
+    const { listing, seller } = await publishedListing(0);
+    await prisma.listing.update({ where: { id: listing.id }, data: { title: `${tag} ${name}`, ...data } });
+    return { id: listing.id, seller };
+  };
+  const paidOnly = await make('paid', { purchaseCount: 3 });
+  const freeMany = await make('free', { freeClaimCount: 10 });
+  const rated = await make('rated', { purchaseCount: 2, ratingAvg: 4.8, ratingCount: 2 });
+  const unrated = await make('unrated', { purchaseCount: 2 });
+  const buyer = await withPlan('FREE');
+
+  const res = await call(buyer.token, 'GET', `/market/listings?search=${encodeURIComponent(tag)}&sort=best_selling&limit=10`);
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.deepEqual(res.body.data.items.map((i) => i.id), [freeMany.id, paidOnly.id, rated.id, unrated.id]);
+  assert.equal(res.body.data.pagination.total, 4);
+
+  const page2 = await call(buyer.token, 'GET', `/market/listings?search=${encodeURIComponent(tag)}&limit=2&page=2`);
+  assert.deepEqual(page2.body.data.items.map((i) => i.id), [rated.id, unrated.id], 'mac dinh best_selling, phan trang sau khi xep');
+});
