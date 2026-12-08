@@ -78,8 +78,9 @@ const formatHeader = (story) => {
 };
 
 /**
- * `voice`: giong hien hanh (platform_settings tts.voice) — van tay cua clip tinh theo giong, nen
- * doi giong cung lam truyen thieu audio. `narration` / `readiness`: tien do giong doc va "san sang
+ * `voice`: ten preset dang dung cua truyen (stories.voice qua lib/voices.js, null -> tts.voice) — van
+ * tay cua clip tinh theo giong, nen doi giong cung lam truyen thieu audio. Dau ra `voice` la MA giong
+ * da chon (null = mac dinh). `narration` / `readiness`: tien do giong doc va "san sang
  * cho tre" (spec TTS §5.4, §5.5).
  */
 export function formatStoryDetail(story, { voice = '' } = {}) {
@@ -90,6 +91,7 @@ export function formatStoryDetail(story, { voice = '' } = {}) {
   return {
     ...formatHeader(story),
     coverSceneId: story.coverSceneId ?? null, // canh phu huynh chon lam bia; null = mac dinh (canh 1)
+    voice: story.voice ?? null, // ma giong doc (lib/voices.js); null = giong mac dinh
     narration: readiness.narration,
     readiness: { ready: readiness.ready, reason: readiness.reason },
     scenes: [...(story.scenes ?? [])].sort(byKey('sceneOrder')).map((s) => ({

@@ -343,7 +343,7 @@ Table child_profiles {
   parent_id uuid [not null]
   name varchar(100) [not null]
   birth_date date
-  preferred_voice varchar(50)
+  preferred_voice varchar(50) [note: 'ma giong goi y khi tao truyen (northern|central|southern _female|_male)']
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
   deleted_at timestamptz
@@ -543,6 +543,7 @@ Table stories {
   scored boolean [not null, default: true, note: 'family "chi ke truyen" -> false']
   use_ai_image boolean [not null, default: false]
   use_tts boolean [not null, default: true]
+  voice varchar(30) [note: 'ma giong doc (stories/lib/voices.js); NULL = giong mac dinh tts.voice']
   status story_status [not null, default: 'draft']
   reviewed_at timestamptz [note: 'phu huynh da luot het trang va diem dung']
   created_at timestamptz [not null, default: `now()`]

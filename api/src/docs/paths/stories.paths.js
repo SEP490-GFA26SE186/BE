@@ -56,6 +56,7 @@ const storyDetailExample = {
   // Anh bia (StoryCover): canh da chon / canh 1 neu da co anh; null -> Web ve bia theo mau nang luc
   cover: { imageUrl: null, competency: 'relationship_skills' },
   coverSceneId: null, // chi co o chi tiet; null = mac dinh (canh 1)
+  voice: 'southern_female', // chi co o chi tiet; ma giong doc, null = giong mac dinh
   characters: [
     { token: '{NV1}', characterId: 'aaaaaaaa-0000-4000-8000-000000000001', name: 'Bo', isMain: true },
     { token: '{NV2}', characterId: 'aaaaaaaa-0000-4000-8000-000000000002', name: 'Mẹ Lan', isMain: false },
@@ -213,6 +214,7 @@ const storiesPaths = {
                 characters: charactersInput,
                 useAiImage: { type: 'boolean', default: false },
                 useTts: { type: 'boolean', default: true },
+                voice: { type: 'string', enum: ['northern_female', 'northern_male', 'central_female', 'central_male', 'southern_female', 'southern_male'], nullable: true, description: 'Mã giọng đọc (`GET /stories/voices`). Không gửi → giọng gợi ý của bé là nhân vật chính (`preferredVoice`), không có thì null = giọng mặc định' },
               },
             },
           },
@@ -336,6 +338,42 @@ const storiesPaths = {
         403: err('Không phải phụ huynh / không phải chủ truyện'),
         404: err('Không tìm thấy truyện'),
         422: err('Cảnh này chưa có ảnh (chưa vẽ xong, hoặc không thuộc truyện)'),
+      },
+    },
+  },
+
+  '/stories/{id}/voice': {
+    put: {
+      tags: ['Stories'],
+      summary: '[Parent] Đổi giọng đọc của truyện',
+      description:
+        OWNER + ' Chỉ truyện riêng (`kind = private`); bản đăng bán muốn đổi giọng thì tạo phiên bản mới.\n' +
+        '`voice`: mã giọng từ `GET /stories/voices`, `null` = giọng mặc định của nền tảng. Gửi đúng giọng đang dùng → không làm gì.\n\n' +
+        'Truyện đã hoàn tất và bật giọng đọc → đọc lại toàn bộ bằng giọng mới (không tính credit, mất vài phút). Trong lúc đó ' +
+        'truyện tạm "chưa sẵn sàng cho trẻ" (`readiness.reason`, tiến độ ở `narration`). Truyện chưa hoàn tất: chỉ lưu giọng, đọc khi hoàn tất.\n\n' +
+        'Đang còn đoạn chờ / đang đọc → `409`. Không đẩy được job (Redis lỗi) → giọng vẫn lưu, các đoạn `failed`, bấm `POST /stories/{id}/narration/retry`.',
+      security: bearer,
+      parameters: [idParam],
+      requestBody: {
+        required: true,
+        content: {
+          'application/json': {
+            schema: {
+              type: 'object',
+              required: ['voice'],
+              properties: { voice: { type: 'string', enum: ['northern_female', 'northern_male', 'central_female', 'central_male', 'southern_female', 'southern_male'], nullable: true } },
+            },
+            example: { voice: 'central_female' },
+          },
+        },
+      },
+      responses: {
+        200: detailResponse('Đã đổi giọng đọc (chi tiết truyện, `voice` + tiến độ `narration` mới)'),
+        400: err('`voice` thiếu hoặc không hợp lệ'),
+        401: err('Chưa đăng nhập'),
+        403: err('Không phải phụ huynh / không phải chủ truyện'),
+        404: err('Không tìm thấy truyện (hoặc là bản đăng bán)'),
+        409: err('Giọng đọc đang được tạo, hoặc truyện đang được AI viết'),
       },
     },
   },
@@ -620,6 +658,28 @@ Giữ \`ai_cost.scene_image\` credit và vẽ lại cảnh (kể cả đã có t
         402: err('Không đủ credit'),
         409: err('Cảnh đang được vẽ'),
         422: err('Cảnh chưa có mô tả'),
+      },
+    },
+  },
+  '/stories/voices': {
+    get: {
+      tags: ['Stories'],
+      summary: '[Parent] Danh sách giọng đọc',
+      description:
+        '6 giọng: miền Bắc / Trung / Nam × nữ / nam. `sampleUrl`: đoạn nghe thử (link có chữ ký; `null` nếu chưa sinh — ' +
+        '`scripts/seed-voice-samples.js`). `isDefault`: giọng mà truyện không chọn giọng (`voice = null`) đang dùng.',
+      security: bearer,
+      responses: {
+        200: resp('Danh sách giọng', {
+          success: true,
+          data: {
+            voices: [
+              { code: 'northern_female', region: 'north', gender: 'female', label: 'Giọng miền Bắc · Nữ', isDefault: false, sampleUrl: null },
+              { code: 'southern_female', region: 'south', gender: 'female', label: 'Giọng miền Nam · Nữ', isDefault: true, sampleUrl: 'https://res.cloudinary.com/...' },
+            ],
+          },
+        }),
+        401: err('Chưa đăng nhập'),
       },
     },
   },

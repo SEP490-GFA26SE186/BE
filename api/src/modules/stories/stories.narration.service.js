@@ -5,7 +5,9 @@ import ApiError from '../../utils/ApiError.js';
 import { withTimeout } from './lib/generationStatus.js';
 import { lockForWrite } from './stories.access.js';
 import { TX_OPTIONS, getDetail } from './stories.service.js';
-import { failClip, loadVoice, queueNarration } from './stories.narration.store.js';
+import { failClip, hasPendingNarration, loadVoice, loadVoiceConfig, queueNarration } from './stories.narration.store.js';
+import { VOICE_OPTIONS, resolveVoice, voiceSampleKey } from './lib/voices.js';
+import { assetUrl } from '../../clients/assetUrl.js';
 import { ENQUEUE_TIMEOUT_MS } from './stories.generation.service.js';
 
 /** Mac dinh: import dong — import narration.queue.js mo ket noi Redis ngay, test tiem stub thay the. */
@@ -19,9 +21,9 @@ const defaultEnqueue = async (jobs) => {
  * Truyen tat giong doc -> khong lam gi. Tra job de day SAU commit (job doc lai DB).
  */
 export async function prepareNarration(tx, storyId) {
-  const { useTts } = await tx.story.findUniqueOrThrow({ where: { id: storyId }, select: { useTts: true } });
+  const { useTts, voice } = await tx.story.findUniqueOrThrow({ where: { id: storyId }, select: { useTts: true, voice: true } });
   if (!useTts) return [];
-  return queueNarration(tx, storyId, await loadVoice(tx));
+  return queueNarration(tx, storyId, await loadVoice(tx, voice));
 }
 
 /**
@@ -61,4 +63,48 @@ export async function retryNarration(user, storyId, options) {
   return getDetail(prisma, storyId);
 }
 
-export default { retryNarration };
+/**
+ * PUT /stories/:id/voice { voice } — chon giong doc cua truyen rieng (ma trong lib/voices.js, null = mac dinh).
+ * Truyen da hoan tat + bat giong doc -> doc lai cac doan lech giong ngay (khong tinh credit); trong luc do
+ * truyen tam "chua san sang". Dang con doan cho / dang doc -> 409 (khong chong job len hang doi chung).
+ * Ban dang ban khong doi o day: tao phien ban moi.
+ */
+export async function setVoice(user, storyId, voice, options) {
+  const jobs = await prisma.$transaction(async (tx) => {
+    const story = await lockForWrite(tx, user, storyId);
+    if (story.kind !== 'private') throw ApiError.notFound('Không tìm thấy truyện.');
+    if ((story.voice ?? null) === voice) return [];
+    if (await hasPendingNarration(tx, storyId)) {
+      throw ApiError.conflict('Giọng đọc đang được tạo, vui lòng đợi xong rồi đổi giọng.');
+    }
+    await tx.story.update({ where: { id: storyId }, data: { voice } });
+    return story.reviewedAt ? prepareNarration(tx, storyId) : [];
+  }, TX_OPTIONS);
+  // Redis loi -> clip failed (ENQUEUE_FAILED), giong moi da luu; phu huynh bam "thu lai giong doc".
+  await dispatchNarration(jobs, options);
+  return getDetail(prisma, storyId);
+}
+
+/**
+ * GET /stories/voices — 6 giong cho phu huynh chon, kem doan nghe thu (ui_audio_assets
+ * `voice_sample.<ma>`, sinh bang scripts/seed-voice-samples.js; chua sinh -> sampleUrl null).
+ * `isDefault`: giong ma truyen khong chon giong (voice null) dang doc.
+ */
+export async function listVoices() {
+  const [config, samples] = await Promise.all([
+    loadVoiceConfig(prisma),
+    prisma.uiAudioAsset.findMany({
+      where: { key: { in: VOICE_OPTIONS.map((v) => voiceSampleKey(v.code)) }, lang: 'vi' },
+      select: { key: true, audioKey: true },
+    }),
+  ]);
+  const sampleOf = new Map(samples.map((s) => [s.key, s.audioKey]));
+  const fallback = resolveVoice(null, config);
+  return VOICE_OPTIONS.map((v) => ({
+    ...v,
+    isDefault: config.presets[v.code] === fallback,
+    sampleUrl: assetUrl(sampleOf.get(voiceSampleKey(v.code)) ?? null),
+  }));
+}
+
+export default { retryNarration, setVoice, listVoices };

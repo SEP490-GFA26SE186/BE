@@ -162,6 +162,11 @@ Quy ước:
   xem 100% trang (`review_page_views`; checklist sư phạm chỉ kiểm trên Web, không gửi lên API), và chỉ nhận duyệt khi giọng đọc xong.
 - **"Sẵn sàng cho trẻ"** (`loadReadiness` trong `stories.narration.store.js`) là cổng chung cho thêm
   vào giá sách và bắt đầu lượt đọc. Giọng đọc không tính credit.
+- **Giọng đọc theo truyện** (2026-12-08, `stories/lib/voices.js`): `stories.voice` lưu **mã** (3 miền × nam/nữ,
+  vd `southern_female`), `NULL` = giọng mặc định `tts.voice`; mã → preset VieNeu qua `tts.voices`. Luôn lấy
+  giọng bằng `loadVoice(db, story.voice)` (vân tay clip tính theo tên preset). Đổi giọng: `PUT /stories/:id/voice`
+  (đọc lại cả truyện, 409 khi còn đoạn đang chờ). `child_profiles.preferred_voice` = giọng gợi ý khi tạo truyện
+  có bé là nhân vật chính. Bản đăng bán chép `voice`.
 - **Tranh AI** tính credit như chữ (hold → consume / release trong worker): chân dung 1 ảnh/nhân vật,
   tối đa 4 cảnh/truyện, cảnh chờ chân dung. Prompt tranh chỉ dùng mô tả ngoại hình, không tên thật.
   Không có bộ phân loại an toàn ảnh — dựa vào người duyệt.

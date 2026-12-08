@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import { VOICE_CODES } from '../stories/lib/voices.js';
+
+// Giong goi y khi tao truyen cho be (ma trong stories/lib/voices.js).
+const preferredVoice = z.enum(VOICE_CODES, { error: 'Giọng đọc không hợp lệ' });
 
 const createChild = z.object({
   body: z.object({
@@ -11,11 +15,7 @@ const createChild = z.object({
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}$/, 'Birth date must be formatted as YYYY-MM-DD')
       .optional(),
-    preferredVoice: z
-      .string()
-      .trim()
-      .max(50, 'Preferred voice must not exceed 50 characters')
-      .optional(),
+    preferredVoice: preferredVoice.optional(),
     appearance: z
       .string()
       .trim()
@@ -44,12 +44,7 @@ const updateChild = z.object({
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}$/, 'Birth date must be formatted as YYYY-MM-DD')
       .optional(),
-    preferredVoice: z
-      .string()
-      .trim()
-      .max(50, 'Preferred voice must not exceed 50 characters')
-      .nullable()
-      .optional(),
+    preferredVoice: preferredVoice.nullable().optional(),
     appearance: z
       .string()
       .trim()
