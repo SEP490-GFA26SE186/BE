@@ -26,3 +26,15 @@ test('thu tu uu tien: suspended > pending > private', () => {
   // Da tung duoc duyet roi bi go han -> van ghi ngay xuat ban dau tien.
   assert.equal(publicationOf([{ status: 'archived', publishedAt: d('2026-10-30') }]).publishedAt.toISOString(), '2026-10-30T00:00:00.000Z');
 });
+
+test('publicationWhere: moi trang thai loai tru trang thai uu tien hon', async () => {
+  const { publicationWhere } = await import('../../src/modules/stories/lib/publication.js');
+  const pub = publicationWhere('public');
+  assert.deepEqual(pub.copies.some.listing.status.in, ['published']);
+  assert.equal(pub.copies.some.kind, 'published');
+  assert.equal(publicationWhere('suspended').AND.length, 2);
+  assert.deepEqual(publicationWhere('pending').AND[0].copies.some.listing.status.in, ['submitted', 'in_review', 'changes_requested']);
+  assert.equal(publicationWhere('private').AND.length, 3);
+  assert.ok(publicationWhere('private').AND.every((c) => c.NOT));
+  assert.deepEqual(publicationWhere(undefined), {});
+});

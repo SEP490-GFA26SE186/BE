@@ -19,7 +19,7 @@ import { loadVoiceConfig } from './stories.narration.store.js';
 import { isVoiceCode, resolveVoice } from './lib/voices.js';
 import { blockedErrors, keywordIssues, storyTextTargets } from './lib/keywords.js';
 import { hasReadyImage } from './lib/cover.js';
-import { PUBLICATION_INCLUDE, publicationOf } from './lib/publication.js';
+import { PUBLICATION_INCLUDE, PUBLICATION_STATES, publicationOf, publicationWhere } from './lib/publication.js';
 
 export { formatStoryDetail };
 
@@ -346,12 +346,13 @@ const createStory = async (user, data, { rng = Math.random } = {}) => {
   return getDetail(prisma, storyId);
 };
 
-const getStories = async (user, { status, reviewed, page = 1, limit = 10 } = {}) => {
-  const where = { ownerId: user.id, kind: 'private', deletedAt: null };
-  if (status) where.status = status;
-  if (reviewed !== undefined) where.reviewedAt = reviewed === 'true' || reviewed === true ? { not: null } : null;
+const getStories = async (user, { status, reviewed, publication, page = 1, limit = 10 } = {}) => {
+  const base = { ownerId: user.id, kind: 'private', deletedAt: null };
+  if (status) base.status = status;
+  if (reviewed !== undefined) base.reviewedAt = reviewed === 'true' || reviewed === true ? { not: null } : null;
+  const where = { ...base, ...publicationWhere(publication) };
 
-  const [total, stories] = await Promise.all([
+  const [total, stories, counts] = await Promise.all([
     prisma.story.count({ where }),
     prisma.story.findMany({
       where,
@@ -360,6 +361,8 @@ const getStories = async (user, { status, reviewed, page = 1, limit = 10 } = {})
       orderBy: { updatedAt: 'desc' },
       include: { ...STORY_SUMMARY_INCLUDE, ...PUBLICATION_INCLUDE },
     }),
+    // So truyen moi tab (Riêng tư / Công khai...), khong tinh bo loc publication dang chon.
+    Promise.all(PUBLICATION_STATES.map((s) => prisma.story.count({ where: { ...base, ...publicationWhere(s) } }))),
   ]);
 
   // publication: truyen da len Cho truyen chua (ban sao dang ban), ngay duoc duyet lan dau.
@@ -368,6 +371,7 @@ const getStories = async (user, { status, reviewed, page = 1, limit = 10 } = {})
     total,
     page,
     limit,
+    counts: Object.fromEntries(PUBLICATION_STATES.map((s, i) => [s, counts[i]])),
   };
 };
 

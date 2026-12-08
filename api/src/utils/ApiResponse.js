@@ -18,7 +18,8 @@ class ApiResponse {
     return res.status(204).send();
   }
 
-  static paginated(res, { data, page, limit, total, message = 'Success' } = {}) {
+  // meta: so lieu kem danh sach (vd. so truyen moi tab), tra o cap `meta`.
+  static paginated(res, { data, page, limit, total, meta, message = 'Success' } = {}) {
     return res.status(200).json({
       success: true,
       message,
@@ -29,6 +30,7 @@ class ApiResponse {
         total,
         totalPages: Math.ceil(total / limit),
       },
+      ...(meta && { meta }),
     });
   }
 }

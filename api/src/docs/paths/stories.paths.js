@@ -233,6 +233,12 @@ const storiesPaths = {
       security: bearer,
       parameters: [
         { name: 'status', in: 'query', schema: { type: 'string', enum: ['draft', 'generating', 'ready'] } },
+        {
+          name: 'publication',
+          in: 'query',
+          description: 'Lọc theo trạng thái trên Chợ truyện (giống `publication.state`). Response có `meta.counts = { public, pending, suspended, private }`: số truyện mỗi trạng thái (theo các bộ lọc khác, bỏ qua `publication`).',
+          schema: { type: 'string', enum: ['public', 'pending', 'suspended', 'private'] },
+        },
         { name: 'page', in: 'query', schema: { type: 'integer', minimum: 1, default: 1 } },
         { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100, default: 10 } },
       ],
