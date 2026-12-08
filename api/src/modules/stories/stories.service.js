@@ -43,7 +43,22 @@ export const loadChildren = (db, parentId) =>
  * Nap nhan vat cua phu huynh theo thu tu gui len, gan token. Nhan vat khong thuoc phu huynh hoac
  * da xoa -> 404. Tra ve [{ characterId, token, isMain, name, childId }].
  */
+export const STORY_MAX_CHARACTERS_KEY = 'limits.story_max_characters';
+const DEFAULT_STORY_MAX_CHARACTERS = 5;
+
+/** So nhan vat toi da trong mot truyen (platform_settings, thieu / sai -> 5). */
+export async function loadStoryMaxCharacters(db) {
+  const row = await db.platformSetting.findUnique({ where: { key: STORY_MAX_CHARACTERS_KEY }, select: { value: true } });
+  return Number.isInteger(row?.value) && row.value > 0 ? row.value : DEFAULT_STORY_MAX_CHARACTERS;
+}
+
 export async function resolveStoryCharacters(db, parentId, input) {
+  const max = await loadStoryMaxCharacters(db);
+  if (input.length > max) {
+    throw new ApiError(StatusCodes.UNPROCESSABLE_ENTITY, `Mỗi truyện có tối đa ${max} nhân vật.`, [
+      { path: 'characters', message: `Chọn tối đa ${max} nhân vật` },
+    ]);
+  }
   const ids = input.map((c) => c.characterId);
   const rows = await db.character.findMany({
     where: { id: { in: ids }, parentId, deletedAt: null },

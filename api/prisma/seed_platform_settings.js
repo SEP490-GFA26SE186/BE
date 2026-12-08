@@ -76,6 +76,8 @@ export const platformSettingsData = [
   { key: 'limits.free_max_characters', value: 5 },
   { key: 'limits.family_max_children', value: 3 },
   { key: 'limits.family_max_characters', value: 20 },
+  // So nhan vat toi da trong mot truyen (2026-12-08): tre 5-8 tuoi theo doi tot it nhan vat; chan dung ton credit.
+  { key: 'limits.story_max_characters', value: 5 },
   // Giọng đọc kể truyện (spec TTS §5.2): preset VieNeu, Node luôn gửi tường minh. Đổi giọng làm
   // lệch vân tay mọi đoạn -> các truyện phải hoàn tất lại để đọc bằng giọng mới.
   { key: 'tts.voice', value: 'Kim Thanh' },

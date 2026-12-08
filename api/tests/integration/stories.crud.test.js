@@ -105,6 +105,22 @@ test('POST /stories: situation co ten con khong la nhan vat -> 422, khong tao gi
   assert.equal(await prisma.story.count({ where: { ownerId: f.user.id } }), 0);
 });
 
+test('POST /stories: qua limits.story_max_characters (5) -> 422 path characters; dung 5 -> 201; ai-pricing tra maxCharacters', { skip }, async () => {
+  const f = await family();
+  const extra = [];
+  for (const name of ['Su', 'Tí', 'Tèo', 'Na Na']) extra.push(await createCharacter(f.user.id, name));
+  const five = [{ characterId: f.bin.id, isMain: true }, { characterId: f.mit.id, isMain: false }, ...extra.slice(0, 3).map((c) => ({ characterId: c.id, isMain: false }))];
+  const six = [...five, { characterId: extra[3].id, isMain: false }];
+  const res = await api.request('POST', '/stories', { token: f.token, body: createBody(f, { characters: six }) });
+  assert.equal(res.status, 422, JSON.stringify(res.body));
+  assert.equal(res.body.errors[0].path, 'characters');
+  assert.match(res.body.message, /tối đa 5 nhân vật/);
+  assert.equal(await prisma.story.count({ where: { ownerId: f.user.id } }), 0);
+  await createStory(f, { characters: five });
+  const pricing = await api.request('GET', '/stories/ai-pricing', { token: f.token });
+  assert.equal(pricing.body.data.maxCharacters, 5);
+});
+
 test('POST /stories: nhan vat cua phu huynh khac -> 400/404', { skip }, async () => {
   const f = await family();
   const other = await family();

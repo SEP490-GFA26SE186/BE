@@ -80,6 +80,10 @@ export const SETTINGS_REGISTRY = {
   'limits.family_max_characters': {
     group: 'account', label: 'Số nhân vật tối đa (tài khoản Gia đình)', unit: 'nhân vật', ...int(1, 200), default: 20,
   },
+  'limits.story_max_characters': {
+    group: 'account', label: 'Số nhân vật tối đa trong một truyện', unit: 'nhân vật', ...int(1, 10), default: 5,
+    hint: 'Áp dụng khi tạo truyện / đổi nhân vật; truyện cũ nhiều hơn vẫn giữ nguyên.',
+  },
 };
 
 export const SETTING_GROUPS = {
