@@ -8,6 +8,7 @@ import { findReviewGaps } from '../stories/lib/editorRules.js';
 import { COVER_SELECT, coverImageKey, formatCover } from '../stories/lib/cover.js';
 import { dispatchNarration, prepareNarration } from '../stories/stories.narration.service.js';
 import { loadReadiness, loadVoice, reuseNarration } from '../stories/stories.narration.store.js';
+import { assertTextsAllowed } from '../stories/stories.service.js';
 import {
   CLAIM_MINUTES,
   PRICE_RULE_MESSAGE,
@@ -149,6 +150,11 @@ export async function createListing(user, body, narrationOptions, { previousList
     body.aliases,
   );
   if (errors.length) throw unprocessable('Tên nhân vật chưa hợp lệ.', errors);
+  await assertTextsAllowed(prisma, [
+    { path: 'listing.title', text: body.title },
+    { path: 'listing.description', text: body.description },
+    ...[...aliasOf].map(([token, name]) => ({ path: `aliases.${token}`, text: name })),
+  ]);
 
   const { listing, jobs } = await prisma.$transaction(async (tx) => {
     const copy = await tx.story.create({
