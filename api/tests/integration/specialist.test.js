@@ -195,6 +195,30 @@ test('editor: tu `block` chan han (khong luu, 422 dung o), `warn` luu + canh bao
   }
 });
 
+test('tu `block` trong ten truyen / loi ke tu viet (ke ca viet dinh lap lai, khong dau) -> 422, khong tao / khong luu', { skip }, async () => {
+  const mod = await createUser({ role: 'specialist' });
+  const kw = `ma túy${Date.now()}`;
+  await prisma.blockedKeyword.create({ data: { keyword: kw, severity: 'block', createdBy: mod.user.id } });
+  try {
+    const parent = await createParent();
+    const bin = await createCharacter(parent.user.id, 'Bin');
+    const base = { length: 'custom', useTts: false, characters: [{ characterId: bin.id, isMain: true }] };
+    const glued = await call(parent.token, 'POST', '/stories', { ...base, title: `${kw}${kw}${kw}` });
+    assert.equal(glued.status, 422, JSON.stringify(glued.body));
+    assert.equal(glued.body.errors[0].path, 'title');
+    const plain = kw.replace('túy', 'tuy');
+    assert.equal((await call(parent.token, 'POST', '/stories', { ...base, title: 'Truyện', situation: `Bé thấy ${plain.toUpperCase()}` })).status, 422);
+    assert.equal(await prisma.story.count({ where: { ownerId: parent.user.id } }), 0);
+
+    const story = (await call(parent.token, 'POST', '/stories', { ...base, title: 'Truyện của Bin' })).body.data.story;
+    const rename = await call(parent.token, 'PUT', `/stories/${story.id}`, { title: kw.replace(' ', '-') });
+    assert.equal(rename.status, 422);
+    assert.equal((await prisma.story.findUnique({ where: { id: story.id } })).title, 'Truyện của Bin');
+  } finally {
+    await prisma.blockedKeyword.deleteMany({ where: { keyword: kw } });
+  }
+});
+
 // ---------------------------------------------------------------------------
 // Report 5: thieu quyen.
 // ---------------------------------------------------------------------------

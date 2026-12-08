@@ -223,7 +223,7 @@ const storiesPaths = {
       responses: {
         201: detailResponse('Tạo truyện thành công, trả chi tiết truyện (chưa có chữ)'),
         400: err('Dữ liệu không hợp lệ (thiếu nhân vật chính, trùng nhân vật, chuyện mẫu gửi `situation`…)'),
-        422: err('Tình huống chứa tên bé chưa có trong truyện, thiếu nhân vật phụ, hoặc `analysisToken` không còn dùng được / kỹ năng chính hết câu hỏi (phân tích lại)'),
+        422: err('Tình huống chứa tên bé chưa có trong truyện, thiếu nhân vật phụ, hoặc `analysisToken` không còn dùng được / kỹ năng chính hết câu hỏi (phân tích lại); `title` / `situation` có từ khoá chặn (`errors[].path` = `title` | `situation`; khớp cả khi viết dính, lặp lại, tách chữ cái, không dấu)'),
       },
     },
     get: {
@@ -297,7 +297,7 @@ const storiesPaths = {
       responses: {
         200: detailResponse('Cập nhật thành công'),
         ...editorErrors,
-        422: err('Tình huống chứa tên bé chưa có trong truyện'),
+        422: err('Tình huống chứa tên bé chưa có trong truyện; `title` / `situation` có từ khoá chặn (`errors[].path`)'),
       },
     },
     delete: {

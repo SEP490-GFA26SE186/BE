@@ -124,6 +124,18 @@ export async function assertNoBlockedKeywords(db, storyId, paths) {
   }
 }
 
+/**
+ * Chu ngoai trang / diem dung (ten truyen, loi ke tu viet, ten + mo ta khi dang ban) chua tu `block` -> 422.
+ * @param {{ path: string, text: string|null|undefined }[]} targets
+ */
+export async function assertTextsAllowed(db, targets) {
+  const present = targets.filter((t) => t.text?.trim());
+  if (!present.length) return;
+  const keywords = await loadActiveKeywords(db);
+  const errors = blockedErrors(keywordIssues(present, keywords));
+  if (errors.length) throw new ApiError(StatusCodes.UNPROCESSABLE_ENTITY, 'Có từ không phù hợp cho bé. Hãy diễn đạt khác.', errors);
+}
+
 export const getDetail = async (db, storyId) => {
   const [story, voiceConfig, keywords] = await Promise.all([
     db.story.findUniqueOrThrow({ where: { id: storyId }, include: STORY_DETAIL_INCLUDE }),
@@ -231,6 +243,7 @@ const createStory = async (user, data, { rng = Math.random } = {}) => {
   const entry = length === 'custom' ? 'handwritten' : data.entry ?? 'topic';
 
   const settings = await loadStorySettings(prisma);
+  await assertTextsAllowed(prisma, [{ path: 'title', text: title }, { path: 'situation', text: situation }]);
 
   // Chuyen mau bat buoc co topic; tu viet co the khong chon bai hoc; family khong co topic.
   if (entry === 'topic' && !topicId) throw ApiError.badRequest('Truyện AI cần chọn chủ đề.');
@@ -384,6 +397,7 @@ const updateStory = async (user, storyId, body) => {
   return prisma.$transaction(async (tx) => {
     const story = await lockForWrite(tx, user, storyId);
     if (body.situation !== undefined && story.entry === 'family') throw ApiError.conflict(FAMILY_LOCKED);
+    await assertTextsAllowed(tx, [{ path: 'title', text: body.title }, { path: 'situation', text: body.situation }]);
 
     const data = {};
     if (body.title !== undefined) data.title = body.title;
