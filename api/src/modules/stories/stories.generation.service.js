@@ -11,7 +11,7 @@ import { loadImageCosts } from './stories.images.store.js';
 import { STALE_AFTER_MS, isStaleRequest, parseErrorMessage, withTimeout } from './lib/generationStatus.js';
 import { findGenerationNameIssues } from './lib/preflight.js';
 import { loadOwnedStory, loadStoryForRead } from './stories.access.js';
-import { TX_OPTIONS, loadNameContextForStory } from './stories.service.js';
+import { TX_OPTIONS, loadNameContextForStory, loadStoryMaxCharacters } from './stories.service.js';
 import { finalizeFailure } from './stories.generation.store.js';
 import { currentAiViolationStatus } from '../monitoring/aiViolations.store.js';
 import { formatAiViolation } from '../monitoring/lib/aiViolations.js';
@@ -231,8 +231,13 @@ export async function getGeneration(user, storyId, { now = new Date() } = {}) {
 
 /** Bang gia AI viet truyen cho trang tao truyen: moi do dai -> so trang, so diem dung, credit. */
 export async function getAiPricing() {
-  const [{ layouts, storyTextCost }, imageCosts] = await Promise.all([loadStorySettings(prisma), loadImageCosts(prisma)]);
+  const [{ layouts, storyTextCost }, imageCosts, maxCharacters] = await Promise.all([
+    loadStorySettings(prisma),
+    loadImageCosts(prisma),
+    loadStoryMaxCharacters(prisma),
+  ]);
   return {
+    maxCharacters, // so nhan vat toi da trong mot truyen (limits.story_max_characters)
     // Tranh AI: moi canh (toi da 4) + chan dung con thieu cua nhan vat trong truyen.
     images: { characterPortrait: imageCosts[AI_JOB.CHARACTER_PORTRAIT], scene: imageCosts[AI_JOB.SCENE_IMAGE], maxScenes: 4 },
     lengths: Object.entries(layouts).map(([length, layout]) => ({

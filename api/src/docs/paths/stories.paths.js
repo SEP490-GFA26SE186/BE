@@ -700,12 +700,14 @@ Giữ \`ai_cost.scene_image\` credit và vẽ lại cảnh (kể cả đã có t
       description:
         'Mỗi độ dài truyện AI (`short` / `medium` / `long`): số trang, số điểm dừng (`story_layout.<length>`) và ' +
         'số credit bị trừ khi bắt đầu viết (`ai_cost.story_text.<length>`, Admin chỉnh ở Cấu hình AI). ' +
-        'Trang tạo truyện dùng để báo giá trước cho ba mẹ.',
+        'Trang tạo truyện dùng để báo giá trước cho ba mẹ. `maxCharacters`: số nhân vật tối đa trong một truyện ' +
+        '(`limits.story_max_characters`, mặc định 5; vượt → 422 ở tạo truyện / phân tích lời kể / đổi nhân vật).',
       security: bearer,
       responses: {
         200: resp('Bảng giá', {
           success: true,
           data: {
+            maxCharacters: 5,
             images: { characterPortrait: 1, scene: 1, maxScenes: 4 },
             lengths: [
               { length: 'short', pages: 6, checkpoints: 3, credits: 1 },
