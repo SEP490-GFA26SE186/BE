@@ -237,7 +237,11 @@ const storiesPaths = {
         { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100, default: 10 } },
       ],
       responses: {
-        200: resp('Danh sách truyện (phân trang); mỗi phần tử là tóm tắt kèm `characters`, `pageCount` và `cover` (`StoryCover`)'),
+        200: resp(
+          'Danh sách truyện (phân trang); mỗi phần tử là tóm tắt kèm `characters`, `pageCount`, `cover` (`StoryCover`) và ' +
+            '`publication = { state, publishedAt }`: trạng thái trên Chợ truyện — `public` (đang bán) · `pending` (chờ duyệt) · ' +
+            '`suspended` (tạm gỡ) · `private` (chưa đăng / bị từ chối / đã gỡ); `publishedAt` = lần đầu được duyệt (null = chưa).',
+        ),
         401: err('Chưa đăng nhập'),
       },
     },

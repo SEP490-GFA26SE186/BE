@@ -327,3 +327,23 @@ test('tu choi: In review -> Rejected, bat buoc nhan xet; nguoi ban thay quyet di
   const buyer = await createParent();
   assert.equal((await call(buyer.token, 'GET', `/market/listings/${listing.id}`)).status, 404);
 });
+
+test('danh sach Sang tac truyen: publication private -> pending -> public (ngay xuat ban) -> suspended', { skip }, async () => {
+  const s = await approvedSeller();
+  const stateOf = async () => {
+    const res = await call(s.token, 'GET', '/stories?limit=50');
+    assert.equal(res.status, 200);
+    return res.body.data.find((x) => x.id === s.story.id)?.publication ?? res.body.data.stories?.find((x) => x.id === s.story.id)?.publication;
+  };
+  assert.deepEqual(await stateOf(), { state: 'private', publishedAt: null });
+
+  const { listing } = (await call(s.token, 'POST', '/listings', listingBody(s))).body.data;
+  assert.equal((await stateOf()).state, 'pending');
+
+  const at = new Date('2026-12-01T03:00:00Z');
+  await prisma.listing.update({ where: { id: listing.id }, data: { status: 'published', publishedAt: at } });
+  assert.deepEqual(await stateOf(), { state: 'public', publishedAt: at.toISOString() });
+
+  await prisma.listing.update({ where: { id: listing.id }, data: { status: 'suspended' } });
+  assert.equal((await stateOf()).state, 'suspended');
+});

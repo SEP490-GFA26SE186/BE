@@ -19,6 +19,7 @@ import { loadVoiceConfig } from './stories.narration.store.js';
 import { isVoiceCode, resolveVoice } from './lib/voices.js';
 import { blockedErrors, keywordIssues, storyTextTargets } from './lib/keywords.js';
 import { hasReadyImage } from './lib/cover.js';
+import { PUBLICATION_INCLUDE, publicationOf } from './lib/publication.js';
 
 export { formatStoryDetail };
 
@@ -357,11 +358,17 @@ const getStories = async (user, { status, reviewed, page = 1, limit = 10 } = {})
       skip: (page - 1) * limit,
       take: limit,
       orderBy: { updatedAt: 'desc' },
-      include: STORY_SUMMARY_INCLUDE,
+      include: { ...STORY_SUMMARY_INCLUDE, ...PUBLICATION_INCLUDE },
     }),
   ]);
 
-  return { stories: stories.map(formatStorySummary), total, page, limit };
+  // publication: truyen da len Cho truyen chua (ban sao dang ban), ngay duoc duyet lan dau.
+  return {
+    stories: stories.map((s) => ({ ...formatStorySummary(s), publication: publicationOf(s.copies.map((c) => c.listing)) })),
+    total,
+    page,
+    limit,
+  };
 };
 
 const getStoryById = async (user, storyId) => {
