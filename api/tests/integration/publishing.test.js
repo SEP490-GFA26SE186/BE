@@ -84,15 +84,19 @@ test('nguoi ban: goi Mien phi khong nop duoc; goi Gia dinh nop -> cho duyet -> d
   assert.equal((await call(s.token, 'GET', '/sellers/me')).body.data.seller.status, 'approved');
 });
 
-test('dang ban: thieu / trung bi danh hoac dung ten that -> 422; ban sao go ca nhan hoa', { skip }, async () => {
+test('dang ban: trung ten / token la -> 422; doi ten tuy chon, khong doi thi giu ten goc; ban sao bo chuyen that', { skip }, async () => {
   const s = await approvedSeller();
-  const bad = await call(s.token, 'POST', '/listings', listingBody(s, { aliases: [{ token: '{NV1}', aliasName: 'Bin' }] }));
+  const names = await prisma.storyCharacter.findMany({ where: { storyId: s.story.id }, include: { character: true }, orderBy: { token: 'asc' } });
+  const bad = await call(s.token, 'POST', '/listings', listingBody(s, { aliases: [{ token: '{NV2}', aliasName: names[0].character.name }, { token: '{NV7}', aliasName: 'X' }] }));
   assert.equal(bad.status, 422);
-  const paths = bad.body.errors.map((e) => e.path);
-  assert.ok(paths.includes('aliases.{NV1}') && paths.includes('aliases.{NV2}'));
-  const titleName = await call(s.token, 'POST', '/listings', listingBody(s, { title: 'Bin và chậu hoa' }));
-  assert.equal(titleName.status, 422);
-  assert.ok(titleName.body.errors.some((e) => e.path === 'listing.title'));
+  assert.deepEqual(bad.body.errors.map((e) => e.path).sort(), ['aliases.{NV2}', 'aliases.{NV7}']);
+
+  // Khong doi ten: ban sao giu ten nhan vat goc (he thong khong chan ten that nua)
+  const keep = await call(s.token, 'POST', '/listings', listingBody(s, { aliases: undefined, title: `${names[0].character.name} và chậu hoa` }));
+  assert.equal(keep.status, 201, JSON.stringify(keep.body));
+  const kept = await prisma.storyCharacter.findMany({ where: { storyId: keep.body.data.listing.publishedStoryId }, orderBy: { token: 'asc' } });
+  assert.deepEqual(kept.map((c) => c.aliasName), names.map((c) => c.character.name));
+  await prisma.listing.update({ where: { id: keep.body.data.listing.id }, data: { status: 'rejected' } });
 
   const ok = await call(s.token, 'POST', '/listings', listingBody(s));
   assert.equal(ok.status, 201, JSON.stringify(ok.body));

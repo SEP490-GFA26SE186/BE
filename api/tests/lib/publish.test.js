@@ -1,33 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { aliasErrors, claimedByOther, leftoverNameErrors, reviewProgress, validPriceVnd } from '../../src/modules/publishing/lib/publish.js';
+import { claimedByOther, resolveAliases, reviewProgress, validPriceVnd } from '../../src/modules/publishing/lib/publish.js';
 
-const chars = [{ token: '{NV1}' }, { token: '{NV2}' }];
+const chars = [{ token: '{NV1}', name: 'Bin' }, { token: '{NV2}', name: 'Bà' }];
 
-test('aliasErrors: du, khac nhau, khong la ten that (khong phan biet hoa thuong)', () => {
-  assert.deepEqual(aliasErrors(chars, [{ token: '{NV1}', aliasName: 'Bống' }, { token: '{NV2}', aliasName: 'Bà nội' }], ['Bin', 'Bà']), []);
-  const errs = aliasErrors(chars, [{ token: '{NV1}', aliasName: 'bin' }, { token: '{NV2}', aliasName: '  ' }, { token: '{NV9}', aliasName: 'X' }], ['Bin']);
-  assert.deepEqual(errs.map((e) => e.path).sort(), ['aliases.{NV1}', 'aliases.{NV2}', 'aliases.{NV9}']);
-  const dup = aliasErrors(chars, [{ token: '{NV1}', aliasName: 'Na' }, { token: '{NV2}', aliasName: 'na' }], []);
-  assert.equal(dup.length, 1);
+test('resolveAliases: doi ten tuy chon; bo trong / khong gui -> giu ten nhan vat goc (ke ca ten that)', () => {
+  const { names, errors } = resolveAliases(chars, [{ token: '{NV1}', aliasName: ' Bống ' }, { token: '{NV2}', aliasName: '  ' }]);
+  assert.deepEqual(errors, []);
+  assert.deepEqual([...names], [['{NV1}', 'Bống'], ['{NV2}', 'Bà']]);
+  assert.deepEqual([...resolveAliases(chars, []).names.values()], ['Bin', 'Bà']);
+  assert.deepEqual(resolveAliases(chars, [{ token: '{NV1}', aliasName: 'Bin' }]).errors, [], 'giu ten that duoc');
 });
 
-test('leftoverNameErrors: quet trang, diem dung, phuong an va ten moi; khong quet ten truyen goc', () => {
-  const story = {
-    title: 'Bin và chậu hoa',
-    pages: [{ id: 'p1', contentText: '{NV1} chơi.' }, { id: 'p2', contentText: 'Bin khóc.' }],
-    checkpoints: [{ id: 'k1', question: '{NV1} thấy sao?', hint: null, options: [{ text: 'Ôm Bin', feedback: null }] }],
-  };
-  const errs = leftoverNameErrors(story, ['Bin'], 'Bé và chậu hoa');
-  assert.deepEqual(errs.map((e) => e.path), ['pages.p2', 'checkpoints.k1']);
-  assert.ok(leftoverNameErrors({ pages: [], checkpoints: [] }, ['Bin'], 'Truyện của Bin').some((e) => e.path === 'listing.title'));
-});
-
-test('tu xung ho ("Bà", "Mẹ") khong bi coi la ten that; ten rieng van bi chan', () => {
-  const story = { pages: [{ id: 'p1', contentText: 'Bà xin lỗi con. Mẹ ôm {NV1}.' }], checkpoints: [] };
-  assert.deepEqual(leftoverNameErrors(story, ['Bà', 'Mẹ'], 'Bé và bà'), []);
-  assert.equal(leftoverNameErrors(story, ['Bà', 'Mẹ', 'Bin'], 'Bin và bà').length, 1);
-  assert.deepEqual(aliasErrors([{ token: '{NV2}' }], [{ token: '{NV2}', aliasName: 'Bà' }], ['Bà']), [], 'giu "Bà" lam ten chung duoc');
+test('resolveAliases: trung ten (khong phan biet hoa thuong), token la, khong co ten -> loi', () => {
+  const dup = resolveAliases(chars, [{ token: '{NV2}', aliasName: 'bin' }]);
+  assert.deepEqual(dup.errors.map((e) => e.path), ['aliases.{NV2}']);
+  const odd = resolveAliases([{ token: '{NV1}', name: null }], [{ token: '{NV9}', aliasName: 'X' }]);
+  assert.deepEqual(odd.errors.map((e) => e.path).sort(), ['aliases.{NV1}', 'aliases.{NV9}']);
 });
 
 test('reviewProgress: chi duyet khi xem du trang', () => {
