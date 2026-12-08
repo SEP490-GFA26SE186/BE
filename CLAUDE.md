@@ -153,11 +153,12 @@ Quy ước:
 - **Snapshot**: `order_items` (giá, tỉ lệ chia), `checkpoint_answers.skill_id/score` chép lúc phát
   sinh, không tính lại.
 - **Chữ truyện lưu kèm token `{NVx}`** (`stories/lib/names.js`); tên thật của nhân vật và **mọi**
-  bé không được gửi cho AI hay nằm trong bản published. `story_characters`: `characterId` cho truyện
-  private, `aliasName` cho bản published — đúng một trong hai.
+  bé không được gửi cho AI. `story_characters`: `characterId` cho truyện private, `aliasName` cho bản
+  published — đúng một trong hai. Bản published **được giữ tên** (2026-12-08: đổi tên khi đăng bán là tuỳ
+  chọn, hệ thống không phân biệt được tên thật / biệt danh nên không chặn — `resolveAliases`).
 - **Bản published** (`createListing` trong `publishing.service.js`, luật ở `publishing/lib/publish.js`):
-  bản sao gỡ cá nhân hoá — bỏ `situation`, `moment_summary`, `seed_event` (giữ `entry`, `scored`); giọng đọc theo lựa chọn tác giả nhưng **sinh lại** bằng tên
-  chung (audio cũ chứa tên thật); tranh cảnh đã `ready` được chép theo (dùng chung `imageKey`); giữ truy
+  bản sao bỏ chuyện thật — bỏ `situation`, `moment_summary`, `seed_event` (giữ `entry`, `scored`); tên nhân vật
+  đổi tuỳ chọn (bỏ trống = giữ tên gốc); giọng đọc theo lựa chọn tác giả nhưng **sinh lại** theo tên trong bản đăng bán; tranh cảnh đã `ready` được chép theo (dùng chung `imageKey`); giữ truy
   vết chấm (`subSkillId`, `templateVersionId`, `scored`, `excluded*`). Specialist chỉ `approved` khi đã
   xem 100% trang (`review_page_views`; checklist sư phạm chỉ kiểm trên Web, không gửi lên API), và chỉ nhận duyệt khi giọng đọc xong.
 - **"Sẵn sàng cho trẻ"** (`loadReadiness` trong `stories.narration.store.js`) là cổng chung cho thêm

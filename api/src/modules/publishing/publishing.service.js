@@ -11,9 +11,8 @@ import { loadReadiness, loadVoice, reuseNarration } from '../stories/stories.nar
 import {
   CLAIM_MINUTES,
   PRICE_RULE_MESSAGE,
-  aliasErrors,
   claimedByOther,
-  leftoverNameErrors,
+  resolveAliases,
   reviewProgress,
   validPriceVnd,
 } from './lib/publish.js';
@@ -118,21 +117,12 @@ export async function decideSeller(moderator, userId, { approve }) {
 // Dang ban
 // ---------------------------------------------------------------------------
 
-/** Ten that bi cam trong ban dang ban: moi nhan vat + moi be cua nguoi ban. */
-async function forbiddenNamesOf(userId) {
-  const [characters, children] = await Promise.all([
-    prisma.character.findMany({ where: { parentId: userId }, select: { name: true } }),
-    prisma.childProfile.findMany({ where: { parentId: userId }, select: { name: true } }),
-  ]);
-  return [...new Set([...characters, ...children].map((x) => x.name).filter(Boolean))];
-}
-
 /**
- * POST /listings { storyId, title, description?, priceVnd, aliases: [{ token, aliasName }] }
+ * POST /listings { storyId, title, description?, priceVnd, aliases?: [{ token, aliasName }] } — aliases tuy chon,
+ * token khong co / bo trong -> giu ten nhan vat goc (resolveAliases).
  * priceVnd: 0 = mien phi (don 0d) hoac 5.000-500.000, boi 1.000 (validPriceVnd).
- * Truyen rieng da hoan tat -> ban sao `published` (go ca nhan hoa) + listing `submitted` + luot duyet.
- * Ban rieng bat giong doc -> ban sao cung bat va SINH LAI giong doc bang ten chung (audio cu chua ten that,
- * khong dung lai duoc). Phien ban moi (previousListingId) dung lai audio cua ban dang ban o doan chu khong doi
+ * Truyen rieng da hoan tat -> ban sao `published` + listing `submitted` + luot duyet.
+ * Ban rieng bat giong doc -> ban sao cung bat va SINH LAI giong doc theo ten trong ban dang ban (ten co the da doi). Phien ban moi (previousListingId) dung lai audio cua ban dang ban o doan chu khong doi
  * (reuseNarration), chi doc lai doan da sua. Specialist chi nhan duyet khi giong doc xong (claimReview).
  */
 export async function createListing(user, body, narrationOptions, { previousListingId = null } = {}) {
@@ -144,18 +134,22 @@ export async function createListing(user, body, narrationOptions, { previousList
 
   const story = await prisma.story.findFirst({
     where: { id: body.storyId, ownerId: user.id, kind: 'private', deletedAt: null },
-    include: { scenes: true, pages: true, checkpoints: { include: { options: true } }, storyCharacters: true, aiRequests: { select: { id: true }, take: 1 } },
+    include: {
+      scenes: true, pages: true, checkpoints: { include: { options: true } }, aiRequests: { select: { id: true }, take: 1 },
+      storyCharacters: { include: { character: { select: { name: true } } } },
+    },
   });
   if (!story) throw ApiError.notFound('Không tìm thấy truyện.');
   if (!story.reviewedAt) throw unprocessable('Hãy bấm hoàn tất truyện trước khi đăng bán.');
   const gaps = findReviewGaps({ pages: story.pages, checkpoints: story.checkpoints });
   if (gaps.length) throw unprocessable('Truyện còn chỗ chưa viết xong.', gaps);
 
-  const forbidden = await forbiddenNamesOf(user.id);
-  const errors = [...aliasErrors(story.storyCharacters, body.aliases, forbidden), ...leftoverNameErrors(story, forbidden, body.title)];
-  if (errors.length) throw unprocessable('Chưa gỡ hết thông tin cá nhân của gia đình.', errors);
+  const { names: aliasOf, errors } = resolveAliases(
+    story.storyCharacters.map((c) => ({ token: c.token, name: c.character?.name ?? c.aliasName })),
+    body.aliases,
+  );
+  if (errors.length) throw unprocessable('Tên nhân vật chưa hợp lệ.', errors);
 
-  const aliasOf = new Map(body.aliases.map((a) => [a.token, a.aliasName.normalize('NFC').trim()]));
   const { listing, jobs } = await prisma.$transaction(async (tx) => {
     const copy = await tx.story.create({
       data: {

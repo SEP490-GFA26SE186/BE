@@ -36,7 +36,8 @@ const createListing = z.object({
     title: z.string().trim().min(3, 'Tên truyện tối thiểu 3 ký tự').max(200),
     description: z.string().max(2000).optional(),
     priceVnd,
-    aliases: z.array(z.object({ token: z.string().regex(/^\{NV\d+\}$/), aliasName: z.string().max(100) })).min(1),
+    // Tuy chon: token khong co / aliasName rong -> giu ten nhan vat goc
+    aliases: z.array(z.object({ token: z.string().regex(/^\{NV\d+\}$/), aliasName: z.string().max(100).optional() })).default([]),
   }),
 });
 
