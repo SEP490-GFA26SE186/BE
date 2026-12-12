@@ -39,6 +39,7 @@ export const REPORT_CATEGORY_LABELS = {
   violent: 'Bạo lực',
   inappropriate_lesson: 'Bài học không phù hợp',
   personal_info: 'Lộ thông tin cá nhân',
+  plagiarism: 'Đạo truyện / sao chép',
   technical_error: 'Lỗi kỹ thuật',
   other: 'Khác',
 };

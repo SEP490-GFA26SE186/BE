@@ -233,6 +233,7 @@ Enum report_category {
   violent
   inappropriate_lesson
   personal_info
+  plagiarism [note: 'dao truyen / sao chep (2026-12-12)']
   technical_error
   other
 }

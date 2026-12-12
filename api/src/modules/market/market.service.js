@@ -115,14 +115,18 @@ export async function listListings(user, { search, competency = 'all', age = 'al
 export async function getListing(user, listingId) {
   const l = await prisma.listing.findFirst({ where: { id: listingId, ...SELLABLE }, include: LISTING_INCLUDE });
   if (!l) throw ApiError.notFound('Không tìm thấy truyện đang bán.');
-  const [owned, first, characters] = await Promise.all([
+  const [owned, first, characters, report] = await Promise.all([
     ownedListingIds(user?.id, [l.id]),
     prisma.storyPage.findFirst({ where: { storyId: l.publishedStoryId }, orderBy: { pageOrder: 'asc' }, select: { contentText: true } }),
     prisma.storyCharacter.findMany({ where: { storyId: l.publishedStoryId }, select: { token: true, aliasName: true } }),
+    // Bao cao cua chinh phu huynh (moi nguoi mot lan / truyen) -> Web giu trang thai "Da bao cao" khi tai lai
+    user?.id
+      ? prisma.contentReport.findFirst({ where: { reporterId: user.id, listingId: l.id }, select: { category: true, status: true, createdAt: true } })
+      : null,
   ]);
   const names = new Map(characters.map((c) => [c.token, c.aliasName]));
   const preview = first?.contentText?.replace(/\{NV\d+\}/g, (t) => names.get(t) ?? t) ?? null;
-  return { listing: { ...formatCard(l, owned.has(l.id)), preview, isMine: l.sellerId === user?.id } };
+  return { listing: { ...formatCard(l, owned.has(l.id)), preview, isMine: l.sellerId === user?.id, myReport: report ?? null } };
 }
 
 /** GET /market/owned — truyen phu huynh da co quyen doc (de dua len gia sach cua be). */

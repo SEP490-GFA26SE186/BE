@@ -9,6 +9,7 @@ import { earningKey, moveEarning, releaseKey, reversalKey } from '../wallets/ear
 import { SETTINGS_REGISTRY } from '../admin/lib/settingsRegistry.js';
 import { DAY_MS } from '../admin/lib/finance.js';
 import { currentVersion } from '../publishing/publishing.service.js';
+import { COVER_SELECT, formatCover } from '../stories/lib/cover.js';
 
 const TX = { timeout: 20000 };
 const vnd = (v) => (v == null ? null : Number(v));
@@ -59,6 +60,19 @@ export async function listMyOrders(user, { now = new Date() } = {}) {
     }),
     refundWindowDays(),
   ]);
+  // Truyen: ban dang giu quyen doc co the da len phien ban moi (promoteVersion) -> Web ghep voi gia sach / Cho
+  // theo currentListingId; anh bia lay theo ban hien tai.
+  const listingIds = [...new Set(orders.flatMap((o) => o.items.map((i) => i.listingId)).filter(Boolean))];
+  const current = new Map();
+  for (const id of listingIds) current.set(id, (await currentVersion(prisma, id))?.id ?? id);
+  const covers = new Map(
+    (
+      await prisma.listing.findMany({
+        where: { id: { in: [...new Set(current.values())] } },
+        select: { id: true, coverImageKey: true, publishedStory: { select: COVER_SELECT } },
+      })
+    ).map((l) => [l.id, formatCover(l.publishedStory, { imageKey: l.coverImageKey })]),
+  );
   return {
     refundWindowDays: windowDays,
     orders: orders.map((o) => ({
@@ -70,6 +84,9 @@ export async function listMyOrders(user, { now = new Date() } = {}) {
         id: i.id,
         itemType: i.itemType,
         title: i.plan?.name ?? i.listing?.title ?? null,
+        listingId: i.listingId ?? null,
+        currentListingId: i.listingId ? current.get(i.listingId) : null,
+        cover: i.listingId ? covers.get(current.get(i.listingId)) ?? null : null,
         unitPriceVnd: vnd(i.unitPriceVnd),
         status: i.status,
         refund: formatRefund(i.refundRequest),
