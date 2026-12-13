@@ -17,7 +17,6 @@ from app.core.validator.analyze_rules import allowed_codes
 from app.errors import AiError
 from app.providers.llm.base import LLMResult, StoryLLMCall
 from app.schemas.analyze import StoryAnalyzeRequest
-from app.schemas.rewrite import PageRewriteRequest
 from app.schemas.common import ForceCode
 from app.schemas.llm import (
     LlmAnalyzeOutput,
@@ -28,6 +27,7 @@ from app.schemas.llm import (
     LlmScene,
     LlmStoryOutput,
 )
+from app.schemas.rewrite import PageRewriteRequest
 from app.schemas.story import CheckpointFrame, CheckpointType, Emotion, StoryGenerateRequest
 
 # Neutral clauses: no emotion word (the answer must not be spelled out on the page, docs/03),
