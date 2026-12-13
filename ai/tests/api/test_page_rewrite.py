@@ -37,7 +37,7 @@ def test_mock_ok_returns_text(client) -> None:
     assert set(b) == {"request_id", "status", "text", "reason", "warnings", "usage",
                       "provider", "model", "prompt_version"}
     assert b["status"] == "ok" and "{NV1}" in b["text"] and b["reason"] is None
-    assert b["prompt_version"] == "rewrite_page.v1"
+    assert b["prompt_version"] == "rewrite_page.v1.1"
     assert b["usage"]["attempts"] == 1
 
 
