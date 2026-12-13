@@ -15,6 +15,9 @@ router.get('/ai-pricing', storiesController.getAiPricing);
 router.get('/voices', storiesController.getVoices);
 // Phan tich loi ke "Ke chuyen nha minh" (spec family-story §5.1) — chi phu huynh.
 router.post('/analyze', authorize('parent'), validate(storiesValidation.analyzeStory), storiesController.analyzeStory);
+// Nho AI sua trang: so luot con lai hom nay + mua goi luot (spec page-rewrite §4.3, §4.4) — chi phu huynh.
+router.get('/page-rewrite/quota', authorize('parent'), storiesController.getRewriteQuota);
+router.post('/page-rewrite/packs', authorize('parent'), storiesController.buyRewritePack);
 
 // ---- Truyen (spec §4.1) ----
 router
@@ -40,6 +43,12 @@ router
   .route('/:id/pages/:pageId')
   .put(validate(storiesValidation.updatePage), storiesController.updatePage)
   .delete(validate(storiesValidation.deletePage), storiesController.deletePage);
+router.post(
+  '/:id/pages/:pageId/rewrite',
+  authorize('parent'),
+  validate(storiesValidation.rewritePage),
+  storiesController.rewritePage,
+);
 
 router.post('/:id/checkpoints', validate(storiesValidation.createCheckpoint), storiesController.createCheckpoint);
 router

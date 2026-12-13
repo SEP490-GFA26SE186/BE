@@ -2,7 +2,7 @@
 const bearer = [{ BearerAuth: [] }];
 const path = (name) => ({ name, in: 'path', required: true, schema: { type: 'string', format: 'uuid' } });
 const json = (schema) => ({ required: true, content: { 'application/json': { schema } } });
-const CATEGORIES = ['scary', 'violent', 'inappropriate_lesson', 'personal_info', 'technical_error', 'other'];
+const CATEGORIES = ['scary', 'violent', 'inappropriate_lesson', 'personal_info', 'plagiarism', 'technical_error', 'other'];
 
 export default {
   '/market/report-categories': {

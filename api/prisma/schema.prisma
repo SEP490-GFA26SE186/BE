@@ -130,6 +130,8 @@ enum AiRequestType {
   scene_image
   narration
   story_analysis
+  page_rewrite
+  page_rewrite_pack
 
   @@map("ai_request_type")
 }
@@ -279,6 +281,7 @@ enum ReportCategory {
   violent
   inappropriate_lesson
   personal_info
+  plagiarism
   technical_error
   other
 
@@ -797,6 +800,7 @@ model StoryPage {
   sceneId        String           @map("scene_id") @db.Uuid
   contentText    String?          @map("content_text")
   aiOriginalText String?          @map("ai_original_text")
+  aiRewriteText  String?          @map("ai_rewrite_text")
   origin         ContentOrigin    @default(human)
   audioKey       String?          @map("audio_key") @db.VarChar(300)
   audioStatus    GenerationStatus @default(none) @map("audio_status")

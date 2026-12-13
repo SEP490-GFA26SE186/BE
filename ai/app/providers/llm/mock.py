@@ -23,9 +23,11 @@ from app.schemas.llm import (
     LlmCheckpoint,
     LlmOption,
     LlmPage,
+    LlmRewriteOutput,
     LlmScene,
     LlmStoryOutput,
 )
+from app.schemas.rewrite import PageRewriteRequest
 from app.schemas.story import CheckpointFrame, CheckpointType, Emotion, StoryGenerateRequest
 
 # Neutral clauses: no emotion word (the answer must not be spelled out on the page, docs/03),
@@ -237,6 +239,30 @@ def build_valid_analysis(req: StoryAnalyzeRequest) -> LlmAnalyzeOutput:
     )
 
 
+# Put this marker in the instruction to make the mock refuse (tests of the refused path).
+MOCK_REFUSE_MARKER = "__refuse"
+
+
+def build_valid_rewrite(req: PageRewriteRequest) -> LlmRewriteOutput:
+    """A deterministic output that is valid for `req`: neutral sentences about the main
+    character, within the page word limits; refused when the instruction has the marker."""
+    main = next(c.token for c in req.characters if c.is_main)
+    if MOCK_REFUSE_MARKER in req.instruction:
+        return LlmRewriteOutput(
+            status="refused",
+            reason=f"Mock: yêu cầu này đưa chuyện của {main} ra khỏi tình huống đang kể.",
+        )
+    blocked = _blocked_words(req.blocked_keywords)
+    words: list[str] = []
+    i = 0
+    while len(words) < req.limits.page_min_words:
+        source = _PAGE_CLAUSES[i % len(_PAGE_CLAUSES)].split()
+        clause = [w for w in source if _key(w) not in blocked]
+        words += [main, *clause[:-1], clause[-1] + "."]
+        i += 1
+    return LlmRewriteOutput(status="ok", text=" ".join(words[: req.limits.page_max_words]))
+
+
 def _fake_tokens(text: str) -> int:
     # Deterministic and > 0; roughly 4 characters per token. Not a real tokenizer.
     return max(1, len(text) // 4)
@@ -264,6 +290,8 @@ class MockLLMProvider:
         frame = call.frame
         if isinstance(frame, StoryAnalyzeRequest):
             text = build_valid_analysis(frame).model_dump_json()
+        elif isinstance(frame, PageRewriteRequest):
+            text = build_valid_rewrite(frame).model_dump_json()
         else:
             text = build_valid_output(frame).model_dump_json()
         # Which call of the request this is, read from the turns (a retry carries the

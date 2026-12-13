@@ -33,6 +33,8 @@ const JOB_CONFIG = {
   [AI_JOB.NARRATION]: { endpoint: '/v1/tts/synthesize', timeoutMs: 150_000 },
   // Goi dong bo trong request cua phu huynh (spec family-story §5.1): ~90 s.
   [AI_JOB.STORY_ANALYSIS]: { endpoint: '/v1/story/analyze', timeoutMs: 90_000 },
+  // Sua mot trang, dong bo trong request cua phu huynh (spec page-rewrite §4.3).
+  [AI_JOB.PAGE_REWRITE]: { endpoint: '/v1/story/rewrite-page', timeoutMs: 60_000 },
 };
 
 export class AiServiceError extends Error {

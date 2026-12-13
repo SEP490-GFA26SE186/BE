@@ -71,6 +71,10 @@ export const platformSettingsData = [
   // mỗi phụ huynh mỗi ngày.
   { key: 'ai_cost.story_analysis', value: 0 },
   { key: 'limits.story_analysis_per_day', value: 30 },
+  // Nho AI sua mot trang (2026-12-13): mien phi / ngay, roi mua goi luot bang credit.
+  { key: 'limits.page_rewrite_per_day', value: 5 },
+  { key: 'limits.page_rewrite_pack_size', value: 5 },
+  { key: 'ai_cost.page_rewrite_pack', value: 1 },
   // Quyen theo hang tai khoan (2026-12-07): Mien phi / Gia dinh (da mua goi credit co phi lan nao).
   { key: 'limits.free_max_children', value: 1 },
   { key: 'limits.free_max_characters', value: 5 },

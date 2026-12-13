@@ -108,6 +108,30 @@ theo thứ tự; có khoảnh khắc → ⊂ `catalog`; không → ⊂ `needs`, 
 `UNKNOWN_CHARACTER_TOKEN`, `BLOCKED_KEYWORD_BLOCK`. Mock: có khoảnh khắc khi lời kể chứa
 "giận" / "sợ" / "khóc" / "buồn", chọn mã đầu danh sách được phép (forced: cả danh sách).
 
+## `POST /v1/story/rewrite-page`
+
+AI viết lại **một trang** truyện AI theo yêu cầu phụ huynh (2026-12-13, spec
+`BE/docs/superpowers/specs/2026-12-13-ai-page-rewrite-design.md`). Node gọi **đồng bộ**, timeout 60 s.
+Mẫu: `docs/samples/page_rewrite_request.json`.
+
+Request (mọi chữ đã token hoá): `request_id`, `age_min`, `age_max`, `tone` (`gentle` | `playful`),
+`context { topic_title?, guidance?, moment?, seed_event?, sub_skills[] }`, `characters[]` (đúng 1
+`is_main`), `pages[{ order, text }]` (toàn truyện; trang đích là chữ phụ huynh đang thấy),
+`target_order`, `checkpoints[{ after_order, type, question?, answer_emotion?, target?, options[{ text,
+role?, is_correct? }] }]`, `instruction` (1–300 ký tự), `limits { page_min_words, page_max_words,
+sentence_max_words }`, `forbidden_terms`, `blocked_keywords`.
+
+Chốt chặn tên thật quét `instruction`, `pages[].text`, `characters[].description`.
+
+Response 200: `{ request_id, status: "ok" | "refused", text, reason, warnings[], usage, provider, model,
+prompt_version }`. `ok` → `text` là lời kể mới (token); `refused` → `reason` một câu cho phụ huynh (AI
+từ chối yêu cầu lạc đề / đổi tên / không hợp trẻ / làm hỏng câu hỏi).
+
+Validator (thử lại 1 lần nếu dính): status lạ, `ok` thiếu text, `refused` thiếu reason, token lạ, độ dài
+ngoài `[page_min_words, page_max_words × 1.1]`, từ khoá `block`, trang đích đứng ngay trước câu hỏi cảm
+xúc mà gọi tên cảm xúc đáp án (`REWRITE_EMOTION_SPOILED`). Câu quá dài và từ khoá `warn` chỉ vào
+`warnings`. Mock: `instruction` chứa `__refuse` → `refused`.
+
 ## `POST /v1/images/portrait`
 
 Sinh **2 phương án** chân dung nhân vật: toàn thân, mặt nhìn thẳng, nền trơn, phong cách cố định.

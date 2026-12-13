@@ -27,7 +27,7 @@ const VIOLATION_TX = { timeout: 20000 };
 const TOKEN_RE = /\{NV\d+\}/g;
 
 /** 0h hom nay theo gio VN. */
-const vnDayStart = (now) => {
+export const vnDayStart = (now) => {
   const vn = new Date(now.getTime() + 7 * 3_600_000);
   return new Date(Date.UTC(vn.getUTCFullYear(), vn.getUTCMonth(), vn.getUTCDate()) - 7 * 3_600_000);
 };

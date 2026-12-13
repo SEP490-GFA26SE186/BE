@@ -305,3 +305,22 @@ test('don tra tien sau khi truyen bi tam go -> khong giao, tu mo yeu cau hoan ti
   const refund = await prisma.refundRequest.findUnique({ where: { orderItemId: order.items[0].id } });
   assert.equal(refund.reason, store.UNAVAILABLE_REFUND_REASON);
 });
+
+test('bao cao dao truyen; chi tiet truyen tra myReport, gia sach tra market.reported', { skip }, async () => {
+  const { listing } = await publishedListing();
+  const reader = await buyerOf(listing.id);
+  const kid = await createChild(reader.user.id, 'Mo');
+  assert.equal((await call(reader.token, 'POST', '/bookshelf', { childId: kid.id, storyId: listing.publishedStoryId })).status, 201);
+
+  const shelf = async () => (await call(reader.token, 'GET', `/bookshelf?childId=${kid.id}`)).body.data.find((i) => i.storyId === listing.publishedStoryId);
+  assert.deepEqual((await shelf()).market, { listingId: listing.id, reported: false });
+  assert.equal((await call(reader.token, 'GET', `/market/listings/${listing.id}`)).body.data.listing.myReport, null);
+
+  const r = await report(reader.token, listing.id, { category: 'plagiarism', description: 'Giống hệt truyện khác.' });
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+
+  const detail = (await call(reader.token, 'GET', `/market/listings/${listing.id}`)).body.data.listing;
+  assert.equal(detail.myReport.category, 'plagiarism');
+  assert.equal(detail.myReport.status, 'open');
+  assert.deepEqual((await shelf()).market, { listingId: listing.id, reported: true });
+});

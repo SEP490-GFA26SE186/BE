@@ -13,6 +13,7 @@ import yaml
 from app.config import Settings
 from app.core.validator import Issue, Severity
 from app.schemas.analyze import StoryAnalyzeRequest
+from app.schemas.rewrite import PageRewriteRequest, RewriteCheckpoint
 from app.schemas.story import CheckpointFrame, CheckpointType, StoryGenerateRequest, SubSkillIn
 
 # One prompt for every AI story (family-story spec 6.2). story.v1.md / story.v2.md stay in the
@@ -310,3 +311,86 @@ def render_analyze_retry_turn(issues: list[Issue]) -> str:
     """Fix-up `user` turn of the analysis retry; built from `Issue.detail` only."""
     lines = [f"- {issue.detail}" for issue in issues]
     return "\n".join([_RETRY_HEAD, *lines, _ANALYZE_RETRY_TAIL])
+
+
+# ---- Page rewrite prompt (page-rewrite spec 5.2) ----
+
+REWRITE_PROMPT_VERSION, _REWRITE_TEMPLATE = _load(_PROMPTS_DIR / "rewrite_page.v1.md")
+
+# Vietnamese on purpose: prompt content.
+_REWRITE_RETRY_TAIL = (
+    "Chỉ viết lại trang được yêu cầu, chỉ dùng các token đã cho, trả lại TOÀN BỘ JSON."
+)
+_TONE_LABEL = {"gentle": "nhẹ nhàng, ấm áp", "playful": "vui tươi, hóm hỉnh"}
+
+
+def _rewrite_context(req: PageRewriteRequest) -> str:
+    ctx = req.context
+    lines: list[str] = []
+    if ctx.topic_title:
+        lines.append(f"Chuyện mẫu: {ctx.topic_title}")
+    if ctx.guidance:
+        lines.append(f"Cốt truyện gợi ý: {ctx.guidance}")
+    if ctx.moment:
+        lines.append(f"Khoảnh khắc của bé: {ctx.moment}")
+    if ctx.seed_event:
+        lines.append(f"Tình tiết chính: {ctx.seed_event}")
+    if ctx.sub_skills:
+        skills = "; ".join(f"{s.name} ({s.description})" for s in ctx.sub_skills)
+        lines.append(f"Kỹ năng truyện dạy: {skills}")
+    return "\n".join(lines) + "\n" if lines else ""
+
+
+def _rewrite_checkpoint(cp: RewriteCheckpoint) -> str:
+    head = f"- Sau trang {cp.after_order}: {cp.type.value}"
+    if cp.target:
+        head += f" (hỏi về {cp.target})"
+    if cp.question:
+        head += f' — "{cp.question}"'
+    if cp.answer_emotion:
+        head += f" — cảm xúc đáp án: {cp.answer_emotion.value}"
+    lines = [head]
+    for opt in cp.options:
+        tags = []
+        if opt.is_correct is not None:
+            tags.append("đúng" if opt.is_correct else "sai")
+        if opt.role is not None:
+            tags.append(f"vai {opt.role.value}")
+        lines.append(f"  • {opt.text}" + (f" ({', '.join(tags)})" if tags else ""))
+    return "\n".join(lines)
+
+
+def render_rewrite_prompt(req: PageRewriteRequest) -> str:
+    """First-turn page-rewrite prompt. `forbidden_terms` is deliberately NOT an input."""
+    characters = "\n".join(
+        f"- {c.token}: {c.description}" + (" (nhân vật chính)" if c.is_main else "")
+        for c in req.characters
+    )
+    pages = "\n".join(
+        f"Trang {p.order}{' (TRANG CẦN SỬA)' if p.order == req.target_order else ''}: "
+        f"{p.text or '(trống)'}"
+        for p in sorted(req.pages, key=lambda p: p.order)
+    )
+    checkpoints = "\n".join(
+        _rewrite_checkpoint(c) for c in sorted(req.checkpoints, key=lambda c: c.after_order)
+    )
+    return _REWRITE_TEMPLATE.substitute(
+        age_range=age_range(req.age_min, req.age_max),
+        target_order=req.target_order,
+        context=_rewrite_context(req),
+        tone=_TONE_LABEL.get(req.tone, req.tone),
+        characters=characters,
+        pages=pages,
+        checkpoints=checkpoints or _NONE,
+        instruction=req.instruction,
+        page_min_words=req.limits.page_min_words,
+        page_max_words=req.limits.page_max_words,
+        sentence_max_words=req.limits.sentence_max_words,
+        blocked_keywords=", ".join(kw.keyword for kw in req.blocked_keywords) or _NONE,
+    )
+
+
+def render_rewrite_retry_turn(issues: list[Issue]) -> str:
+    """Fix-up `user` turn of the rewrite retry; built from `Issue.detail` only (RETRY issues)."""
+    lines = [f"- {issue.detail}" for issue in issues if issue.severity is not Severity.WARN]
+    return "\n".join([_RETRY_HEAD, *lines, _REWRITE_RETRY_TAIL])

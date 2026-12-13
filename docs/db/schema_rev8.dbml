@@ -116,6 +116,8 @@ Enum ai_request_type {
   scene_image
   narration
   story_analysis [note: 'phan tich loi ke "Ke chuyen nha minh" (dong bo, khong tru credit)']
+  page_rewrite [note: 'AI viet lai mot trang theo yeu cau phu huynh (dong bo, 2026-12-13)']
+  page_rewrite_pack [note: 'mua them goi luot page_rewrite bang credit (2026-12-13)']
 }
 
 Enum ai_request_status {
@@ -233,6 +235,7 @@ Enum report_category {
   violent
   inappropriate_lesson
   personal_info
+  plagiarism [note: 'dao truyen / sao chep (2026-12-12)']
   technical_error
   other
 }
@@ -626,6 +629,7 @@ Table story_pages {
   scene_id uuid [not null]
   content_text text [note: 'luu dang token {NVx}']
   ai_original_text text [note: 'ban AI goc, de gan co AI chua chinh sua']
+  ai_rewrite_text text [note: 'chu AI de xuat gan nhat khi nho AI sua trang (2026-12-13), moc so lech']
   origin content_origin [not null, default: 'human']
   audio_key varchar(300)
   audio_status generation_status [not null, default: 'none']

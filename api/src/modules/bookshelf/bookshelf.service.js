@@ -60,10 +60,19 @@ const getBookshelf = async (user, query) => {
           ...COVER_SELECT,
           topic: { select: { title: true, skill: { select: { caselCode: true } } } },
           _count: { select: { pages: true } },
+          listing: { select: { id: true } }, // ban published: truyen mua tu Cho
         },
       },
     },
   });
+
+  // Truyen mua tu Cho ma phu huynh da bao cao (menu "..." tren the truyen hien "Da bao cao").
+  const listingIds = rows.map((r) => r.story.listing?.id).filter(Boolean);
+  const reported = new Set(
+    listingIds.length
+      ? (await prisma.contentReport.findMany({ where: { reporterId: user.id, listingId: { in: listingIds } }, select: { listingId: true } })).map((r) => r.listingId)
+      : [],
+  );
 
   // Lan choi gan nhat cua moi truyen (findMany da sap xep moi nhat truoc -> giu ban dau tien).
   const sessions = await prisma.playSession.findMany({
@@ -88,6 +97,8 @@ const getBookshelf = async (user, query) => {
       // topic_id tuy chon voi truyen tu viet (custom)
       topic: story.topic ? { title: story.topic.title, competency: story.topic.skill.caselCode } : null,
       cover: formatCover(story),
+      // Truyen mua tu Cho: listing dang giu (sau phien ban moi gia sach tro toi ban moi nhat); null = truyen rieng
+      market: story.listing ? { listingId: story.listing.id, reported: reported.has(story.listing.id) } : null,
       addedAt,
       readingProgress: readingProgress(
         session && { ...session, currentPageOrder: session.currentPage?.pageOrder ?? null },

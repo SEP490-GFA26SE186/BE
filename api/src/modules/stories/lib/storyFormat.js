@@ -2,6 +2,7 @@
 // Chu giu dang token {NVn}; `characters` la bang token -> ten de frontend thay khi hien thi.
 // Moi `...Key` (storage) di kem `...Url` co chu ky de client hien / phat (null = chua co file).
 
+import { pageDrift } from './drift.js';
 import { assetUrl } from '../../../clients/assetUrl.js';
 import { childReadiness } from './narration.js';
 import { COVER_SELECT, formatCover } from './cover.js';
@@ -86,6 +87,8 @@ const formatHeader = (story) => {
 export function formatStoryDetail(story, { voice = '' } = {}) {
   const pages = [...(story.pages ?? [])].sort(byKey('pageOrder'));
   const pageOrderById = new Map(pages.map((p) => [p.id, p.pageOrder]));
+  // Trang co diem dung ngay sau -> dien "nhac lech" (spec page-rewrite §6).
+  const beforeCheckpoint = new Set((story.checkpoints ?? []).map((c) => c.afterPageId));
 
   const readiness = childReadiness(story, story.narrationClips ?? [], voice);
   return {
@@ -107,6 +110,9 @@ export function formatStoryDetail(story, { voice = '' } = {}) {
       pageOrder: p.pageOrder,
       sceneId: p.sceneId,
       contentText: p.contentText,
+      // Ban AI goc (dang token, Web thay ten) cho nut "Khoi phuc ban AI"; null = trang khong do AI viet.
+      aiOriginalText: p.aiOriginalText ?? null,
+      drift: pageDrift(p, beforeCheckpoint.has(p.id)),
       origin: p.origin,
       audioKey: p.audioKey,
       audioUrl: assetUrl(p.audioKey),

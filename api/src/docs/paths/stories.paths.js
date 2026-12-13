@@ -77,6 +77,10 @@ const storyDetailExample = {
       pageOrder: 1,
       sceneId: 'bbbbbbbb-0000-4000-8000-000000000001',
       contentText: '{NV1} đang chơi xe cứu hỏa thì {NV2} gọi vào ăn cơm.',
+      // Ban AI goc (token), null = trang khong do AI viet; Web dung cho nut "Khoi phuc ban AI".
+      aiOriginalText: '{NV1} đang chơi xe cứu hỏa thì {NV2} gọi vào ăn cơm.',
+      // Trang ngay truoc diem dung ma chu giong < 50% ca ban AI goc lan chu AI de xuat gan nhat (chi de nhac).
+      drift: false,
       origin: 'ai',
       audioKey: null,
       audioUrl: null,
@@ -441,6 +445,79 @@ const storiesPaths = {
     },
   },
 
+  '/stories/page-rewrite/quota': {
+    get: {
+      tags: ['Stories'],
+      summary: '[Parent] Số lượt nhờ AI sửa trang còn lại hôm nay',
+      description:
+        '**Quyền truy cập:** phụ huynh. `remaining` = `limits.page_rewrite_per_day` (mặc định 5) + số gói mua hôm nay × ' +
+        '`limits.page_rewrite_pack_size` (5) − số lượt đã dùng (lượt AI lỗi không tính). Ngày tính theo giờ Việt Nam. ' +
+        '`packCost` = `ai_cost.page_rewrite_pack` (1 credit).',
+      security: bearer,
+      responses: {
+        200: resp('Số lượt', { success: true, data: { pageRewrite: { freePerDay: 5, packSize: 5, packCost: 1, remaining: 4 } } }),
+      },
+    },
+  },
+  '/stories/page-rewrite/packs': {
+    post: {
+      tags: ['Stories'],
+      summary: '[Parent] Mua thêm một gói lượt nhờ AI sửa trang',
+      description:
+        '**Quyền truy cập:** phụ huynh. Chỉ mua được khi đã hết lượt hôm nay. Trừ `ai_cost.page_rewrite_pack` credit ' +
+        '(ghi `ai_requests` loại `page_rewrite_pack` + sổ cái hold / consume), cộng `limits.page_rewrite_pack_size` lượt **dùng tới hết ngày** ' +
+        '(0h giờ Việt Nam), không hoàn lại.',
+      security: bearer,
+      responses: {
+        201: resp('Đã mua', { success: true, data: { pageRewrite: { freePerDay: 5, packSize: 5, packCost: 1, remaining: 5 }, creditBalance: 7 } }),
+        402: err('Không đủ credit'),
+        409: err('Vẫn còn lượt hôm nay (chặn mua trùng khi bấm đúp)'),
+      },
+    },
+  },
+  '/stories/{id}/pages/{pageId}/rewrite': {
+    post: {
+      tags: ['Stories'],
+      summary: '[Parent] Nhờ AI sửa một trang theo yêu cầu',
+      description:
+        '**Quyền truy cập:** chủ truyện (phụ huynh), chỉ truyện AI (`length` khác `custom`). Gọi AI **đồng bộ** (vài giây đến 60 giây). ' +
+        'AI viết lại đúng trang này, giữ nhân vật, mạch truyện và để câu hỏi điểm dừng phía sau vẫn trả lời được; yêu cầu lạc đề / đổi tên / ' +
+        'không hợp trẻ thì AI **từ chối** (`status = refused`, `reason`). Kết quả là **gợi ý, không tự lưu**: Web đổ `text` vào ô soạn thảo, ' +
+        'phụ huynh lưu bằng `PUT /stories/{id}/pages/{pageId}` như sửa tay. `currentText` = chữ đang thấy trong ô (có thể chưa lưu); ' +
+        'thiếu thì dùng chữ đã lưu. Chữ trả về đã thay tên thật.\n\n' +
+        'Tính lượt: `ok` và `refused` trừ 1 lượt; AI lỗi không trừ. Hết lượt → 429 (mua thêm qua `POST /stories/page-rewrite/packs`). ' +
+        'Từ khoá chặn trong yêu cầu / AI chặn nội dung → 422 và tính vi phạm AI như phân tích lời kể.',
+      security: bearer,
+      parameters: [idParam, pageIdParam],
+      requestBody: {
+        required: true,
+        content: {
+          'application/json': {
+            schema: {
+              type: 'object',
+              required: ['instruction'],
+              properties: {
+                instruction: { type: 'string', minLength: 1, maxLength: 300, example: 'Cho Bin xin lỗi bạn sớm hơn' },
+                currentText: { type: 'string', nullable: true, maxLength: 2000 },
+              },
+            },
+          },
+        },
+      },
+      responses: {
+        200: resp('Gợi ý (hoặc lời từ chối)', {
+          success: true,
+          data: { status: 'ok', text: 'Bin ôm chặt chiếc xe rồi khẽ nói…', pageRewrite: { freePerDay: 5, packSize: 5, packCost: 1, remaining: 4 } },
+        }),
+        403: err('Quyền dùng AI đang tạm khoá'),
+        404: err('Không thấy truyện / trang'),
+        409: err('Truyện đang được AI viết'),
+        422: err('Truyện tự viết; trang chưa có chữ; yêu cầu có tên bé ngoài truyện hoặc từ khoá chặn; AI chặn nội dung'),
+        429: err('Hết lượt hôm nay'),
+        502: err('AI lỗi hoặc trả kết quả không hợp lệ (vd đổi tên nhân vật) — không tính lượt'),
+      },
+    },
+  },
   '/stories/{id}/pages/{pageId}': {
     put: {
       tags: ['Stories'],
@@ -448,7 +525,9 @@ const storiesPaths = {
       description:
         `${OWNER}\nChữ đi qua \`tokenizeNames\` (tên thật thành token) trước khi lưu. \`origin = ai\` chuyển thành \`ai_edited\`; xoá \`audioKey\`. ` +
         '`contentText` rỗng hoặc `null` là xoá chữ trang. Sau khi sửa: mọi trang có chữ thì truyện thành `ready`, còn trang trống thì `draft`; ' +
-        `**không** xoá \`reviewedAt\`. ${LOCKED}`,
+        `**không** xoá \`reviewedAt\`. ${LOCKED}\n` +
+        'Truyện AI (`length` khác `custom`): không được đổi tên / đổi vai nhân vật. So chữ cũ và mới theo từng từ, chỗ token `{NVx}` bị thay bằng một tên riêng mới hoặc token nhân vật khác thì `422` ' +
+        '(`errors[].path` = `pages.<pageId>`). Được phép: thay bằng xưng hô (bé, con…), xoá câu, thêm người mới mà không thay ai, đảo chỗ hai nhân vật.',
       security: bearer,
       parameters: [idParam, pageIdParam],
       requestBody: {
@@ -468,7 +547,7 @@ const storiesPaths = {
       responses: {
         200: detailResponse('Đã lưu trang'),
         ...editorErrors,
-        422: err('Chữ chứa tên bé chưa có trong truyện'),
+        422: err('Chữ chứa tên bé chưa có trong truyện; truyện AI: chữ đổi tên / đổi vai nhân vật'),
       },
     },
     delete: {
@@ -589,7 +668,7 @@ const storiesPaths = {
       responses: {
         200: detailResponse('Đã đánh dấu truyện là đã xem xong'),
         ...editorErrors,
-        422: err('Truyện còn chỗ chưa viết xong'),
+        422: err('Truyện còn chỗ chưa viết xong; truyện AI: không trang nào còn nhân vật chính (chỉ có `message`)'),
       },
     },
   },
