@@ -129,7 +129,7 @@ export default {
     post: {
       tags: ['Admin'],
       summary: '[Admin] Duyệt / từ chối hoàn tiền',
-      description: 'Duyệt (sau khi đã chuyển trả thủ công, bắt buộc mã giao dịch): truyện → thu hồi quyền đọc, gỡ khỏi giá sách bé, trừ doanh thu người bán; gói → huỷ, hết credit, về gói Miễn phí. Từ chối bắt buộc ghi chú.',
+      description: 'Duyệt (sau khi đã chuyển trả thủ công, bắt buộc mã giao dịch): truyện → thu hồi quyền đọc, gỡ khỏi tủ sách bé, trừ doanh thu người bán; gói → huỷ, hết credit, về gói Miễn phí. Từ chối bắt buộc ghi chú.',
       security: bearer,
       parameters: [path('refundId')],
       requestBody: json(obj({ approve: { type: 'boolean' }, bankTransactionRef: { type: 'string' }, note: { type: 'string' } }, ['approve'])),
