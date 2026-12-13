@@ -52,9 +52,9 @@ Mỗi API endpoint đều được chú thích rõ vai trò và điều kiện t
     { name: 'Question Templates', description: 'Mẫu câu hỏi có phiên bản do Specialist soạn: nháp, ban hành, bản ban hành bất biến' },
     { name: 'Stories', description: 'Tạo truyện từ chủ đề và nhân vật, nhờ AI viết chữ, chỉnh sửa trang và điểm dừng cảm xúc, phụ huynh xem xét trước khi cho bé đọc' },
     { name: 'Content Library', description: 'Thư viện tài nguyên: âm thanh UI và thống kê thư viện' },
-    { name: 'Bookshelf', description: 'Quản lý kệ sách cá nhân của bé và theo dõi tiến độ đọc truyện' },
+    { name: 'Bookshelf', description: 'Quản lý tủ sách cá nhân của bé và theo dõi tiến độ đọc truyện' },
     { name: 'Payments', description: 'Mua gói qua payOS: tạo link, trạng thái đơn, webhook' },
-    { name: 'Kid Mode', description: 'Bé đọc truyện trên giá, trả lời điểm dừng, BE chấm EQ (token kid_session)' },
+    { name: 'Kid Mode', description: 'Bé đọc truyện trong tủ sách, trả lời điểm dừng, BE chấm EQ (token kid_session)' },
     { name: 'Marketplace', description: 'Chợ truyện cộng đồng: hồ sơ tác giả, đăng bán, nhận miễn phí và đánh giá sản phẩm' },
     { name: 'Moderation', description: 'Kiểm duyệt an toàn nội dung, từ khóa cấm, duyệt tác phẩm và báo cáo vi phạm' },
     { name: 'Plans & Subscriptions', description: 'Gói thành viên, định mức tạo truyện/chân dung AI và quyền lợi tài khoản' },
@@ -63,7 +63,7 @@ Mỗi API endpoint đều được chú thích rõ vai trò và điều kiện t
     { name: 'Platform & Audit Logs', description: 'Cài đặt tham số hệ thống và nhật ký kiểm toán quản trị' },
     { name: 'Cart', description: 'Giỏ hàng mua sắm truyện chợ cộng đồng' },
     { name: 'Orders', description: 'Đơn hàng mua gói Subscription, nạp Credit hoặc mua truyện' },
-    { name: 'Entitlements', description: 'Quyền sở hữu truyện chợ đã mua & cá nhân hóa vào giá sách' },
+    { name: 'Entitlements', description: 'Quyền sở hữu truyện chợ đã mua & cá nhân hóa vào tủ sách' },
   ],
   components: {
     securitySchemes: {
@@ -1082,7 +1082,7 @@ Mỗi API endpoint đều được chú thích rõ vai trò và điều kiện t
       get: {
         tags: ['Children'],
         summary: '[Parent] Xem tổng quan bảng điều khiển của bé (Dashboard Overview)',
-        description: 'Tổng hợp toàn diện thông tin bé: hồ sơ, tuổi tính theo ngày sinh, nhân vật đại diện (self character), thời lượng màn hình hôm nay, trạng thái giờ đi ngủ, thống kê kệ sách, truyện đang đọc dở và `eqReport` = nội dung của `/children/{id}/eq-report` (mức độ 5 năng lực + kỹ năng con + topic gợi ý; không còn điểm 0–100).',
+        description: 'Tổng hợp toàn diện thông tin bé: hồ sơ, tuổi tính theo ngày sinh, nhân vật đại diện (self character), thời lượng màn hình hôm nay, trạng thái giờ đi ngủ, thống kê tủ sách, truyện đang đọc dở và `eqReport` = nội dung của `/children/{id}/eq-report` (mức độ 5 năng lực + kỹ năng con + topic gợi ý; không còn điểm 0–100).',
         security: [{ BearerAuth: [] }],
         parameters: [
           { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' }, description: 'ID hồ sơ bé' },
@@ -1127,8 +1127,8 @@ Mỗi API endpoint đều được chú thích rõ vai trò và điều kiện t
     '/children/{id}/bookshelf': {
       get: {
         tags: ['Children'],
-        summary: '[Parent] Lấy danh sách truyện trên kệ sách của riêng bé',
-        description: 'Truy vấn nhanh kệ sách của bé mà không cần truyền query childId qua `/bookshelf`.',
+        summary: '[Parent] Lấy danh sách truyện trong tủ sách của riêng bé',
+        description: 'Truy vấn nhanh tủ sách của bé mà không cần truyền query childId qua `/bookshelf`.',
         security: [{ BearerAuth: [] }],
         parameters: [
           { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' }, description: 'ID hồ sơ bé' },
@@ -1137,7 +1137,7 @@ Mỗi API endpoint đều được chú thích rõ vai trò và điều kiện t
           { name: 'search', in: 'query', schema: { type: 'string' } },
         ],
         responses: {
-          200: { description: 'Danh sách truyện trên kệ sách' },
+          200: { description: 'Danh sách truyện trong tủ sách' },
           404: { description: 'Không tìm thấy hồ sơ bé' },
         },
       },
@@ -1481,8 +1481,8 @@ Mỗi API endpoint đều được chú thích rõ vai trò và điều kiện t
     '/bookshelf': {
       get: {
         tags: ['Bookshelf'],
-        summary: '[Parent | Kid Session] Lấy danh sách truyện trên kệ sách của bé',
-        description: '**Quyền truy cập:** `parent`, `admin`, hoặc phiên đọc `kid_session`.\nLấy toàn bộ truyện trên kệ sách của bé kèm tiến độ đọc mới nhất (phần trăm hoàn thành, trang đang đọc dở).\nTruyện mua từ Chợ có `market: { listingId, reported }` (reported = phụ huynh đã báo cáo); truyện riêng `market: null`.',
+        summary: '[Parent | Kid Session] Lấy danh sách truyện trong tủ sách của bé',
+        description: '**Quyền truy cập:** `parent`, `admin`, hoặc phiên đọc `kid_session`.\nLấy toàn bộ truyện trong tủ sách của bé kèm tiến độ đọc mới nhất (phần trăm hoàn thành, trang đang đọc dở).\nTruyện mua từ Chợ có `market: { listingId, reported }` (reported = phụ huynh đã báo cáo); truyện riêng `market: null`.',
         security: [{ BearerAuth: [] }],
         parameters: [
           {
@@ -1513,7 +1513,7 @@ Mỗi API endpoint đều được chú thích rõ vai trò và điều kiện t
           },
         ],
         responses: {
-          200: { description: 'Lấy danh sách kệ sách thành công' },
+          200: { description: 'Lấy danh sách tủ sách thành công' },
           400: { description: 'Dữ liệu không hợp lệ' },
           401: { description: 'Chưa đăng nhập' },
           404: { description: 'Không tìm thấy hồ sơ bé' },
@@ -1521,8 +1521,8 @@ Mỗi API endpoint đều được chú thích rõ vai trò và điều kiện t
       },
       post: {
         tags: ['Bookshelf'],
-        summary: '[Parent] Thêm truyện vào kệ sách của bé',
-        description: '**Quyền truy cập:** `parent`, `admin`.\nThêm một câu chuyện vào kệ sách cá nhân của bé.',
+        summary: '[Parent] Thêm truyện vào tủ sách của bé',
+        description: '**Quyền truy cập:** `parent`, `admin`.\nThêm một câu chuyện vào tủ sách cá nhân của bé.',
         security: [{ BearerAuth: [] }],
         requestBody: {
           required: true,
@@ -1540,7 +1540,7 @@ Mỗi API endpoint đều được chú thích rõ vai trò và điều kiện t
           },
         },
         responses: {
-          201: { description: 'Thêm truyện vào kệ sách thành công' },
+          201: { description: 'Thêm truyện vào tủ sách thành công' },
           404: { description: 'Không tìm thấy hồ sơ bé hoặc truyện' },
         },
       },
@@ -1549,8 +1549,8 @@ Mỗi API endpoint đều được chú thích rõ vai trò và điều kiện t
     '/bookshelf/check/{storyId}': {
       get: {
         tags: ['Bookshelf'],
-        summary: '[Parent | Kid Session] Kiểm tra truyện đã có trên kệ sách của bé chưa',
-        description: '**Quyền truy cập:** `parent`, `admin`, hoặc phiên đọc `kid_session`.\nKiểm tra xem truyện đã được thêm vào kệ sách của bé hay chưa.',
+        summary: '[Parent | Kid Session] Kiểm tra truyện đã có trong tủ sách của bé chưa',
+        description: '**Quyền truy cập:** `parent`, `admin`, hoặc phiên đọc `kid_session`.\nKiểm tra xem truyện đã được thêm vào tủ sách của bé hay chưa.',
         security: [{ BearerAuth: [] }],
         parameters: [
           {
@@ -1569,7 +1569,7 @@ Mỗi API endpoint đều được chú thích rõ vai trò và điều kiện t
           },
         ],
         responses: {
-          200: { description: 'Kiểm tra trạng thái kệ sách thành công' },
+          200: { description: 'Kiểm tra trạng thái tủ sách thành công' },
         },
       },
     },
@@ -1577,8 +1577,8 @@ Mỗi API endpoint đều được chú thích rõ vai trò và điều kiện t
     '/bookshelf/{storyId}': {
       delete: {
         tags: ['Bookshelf'],
-        summary: '[Parent] Xóa truyện khỏi kệ sách của bé',
-        description: '**Quyền truy cập:** `parent`, `admin`.\nXóa một câu chuyện khỏi kệ sách của bé (không làm mất lịch sử đọc truyện đã ghi nhận).',
+        summary: '[Parent] Xóa truyện khỏi tủ sách của bé',
+        description: '**Quyền truy cập:** `parent`, `admin`.\nXóa một câu chuyện khỏi tủ sách của bé (không làm mất lịch sử đọc truyện đã ghi nhận).',
         security: [{ BearerAuth: [] }],
         parameters: [
           {
@@ -1597,8 +1597,8 @@ Mỗi API endpoint đều được chú thích rõ vai trò và điều kiện t
           },
         ],
         responses: {
-          200: { description: 'Xóa truyện khỏi kệ sách thành công' },
-          404: { description: 'Truyện không có trên kệ sách' },
+          200: { description: 'Xóa truyện khỏi tủ sách thành công' },
+          404: { description: 'Truyện không có trong tủ sách' },
         },
       },
     },
@@ -1607,7 +1607,7 @@ Mỗi API endpoint đều được chú thích rõ vai trò và điều kiện t
     '/sellers/me': { get: { tags: ['Publishing'], summary: '[Parent] Hồ sơ người bán của tôi', security: [{ BearerAuth: [] }], responses: { 200: { description: '{ seller | null, planCanSell (= tài khoản Gia đình: đã mua gói credit có phí) }' } } }, put: { tags: ['Publishing'], summary: '[Seller] Sửa hồ sơ bán (biệt danh, giới thiệu, kinh nghiệm)', description: 'Khi hồ sơ đang chờ duyệt hoặc đã duyệt; bị từ chối thì nộp lại qua /sellers/apply.', security: [{ BearerAuth: [] }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { displayName: { type: 'string' }, bio: { type: 'string' }, expertise: { type: 'string' } } } } } }, responses: { 200: { description: '{ seller }' } } } },
     '/sellers/apply': { post: { tags: ['Publishing'], summary: '[Parent] Nộp hồ sơ người bán', description: 'Cần tài khoản Gia đình (đã mua ít nhất một gói credit có phí), không thì 422. Bị từ chối thì nộp lại được.', security: [{ BearerAuth: [] }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['displayName'], properties: { displayName: { type: 'string' }, bio: { type: 'string' }, expertise: { type: 'string' } } } } } }, responses: { 200: { description: '{ seller }' }, 403: { description: 'Chưa xác thực email' } } } },
     '/listings/mine': { get: { tags: ['Publishing'], summary: '[Parent] Truyện tôi đăng bán', security: [{ BearerAuth: [] }], responses: { 200: { description: '{ listings: [{ id, title, status, priceVnd (0 = miễn phí), cover: StoryCover, lastDecision }] }' } } } },
-    '/listings/{listingId}/versions': { post: { tags: ['Publishing'], summary: '[Seller] Đăng phiên bản mới của truyện đang bán', description: 'Bản đang bán vẫn bán trong lúc chờ duyệt. Duyệt xong: quyền đọc, đánh giá, bộ đếm, giá sách chuyển sang bản mới; bản cũ archived. storyId mặc định là truyện riêng gốc. Mỗi lúc một phiên bản chờ duyệt (409).', security: [{ BearerAuth: [] }], parameters: [{ name: 'listingId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['title', 'priceVnd', 'aliases'], properties: { storyId: { type: 'string', format: 'uuid' }, title: { type: 'string' }, description: { type: 'string' }, priceVnd: { type: 'integer' }, aliases: { type: 'array', items: { type: 'object' } } } } } } }, responses: { 201: { description: '{ listing } (previousListingId = listing đang bán)' }, 403: { description: 'Chưa xác thực email' } } } },
+    '/listings/{listingId}/versions': { post: { tags: ['Publishing'], summary: '[Seller] Đăng phiên bản mới của truyện đang bán', description: 'Bản đang bán vẫn bán trong lúc chờ duyệt. Duyệt xong: quyền đọc, đánh giá, bộ đếm, tủ sách chuyển sang bản mới; bản cũ archived. storyId mặc định là truyện riêng gốc. Mỗi lúc một phiên bản chờ duyệt (409).', security: [{ BearerAuth: [] }], parameters: [{ name: 'listingId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['title', 'priceVnd', 'aliases'], properties: { storyId: { type: 'string', format: 'uuid' }, title: { type: 'string' }, description: { type: 'string' }, priceVnd: { type: 'integer' }, aliases: { type: 'array', items: { type: 'object' } } } } } } }, responses: { 201: { description: '{ listing } (previousListingId = listing đang bán)' }, 403: { description: 'Chưa xác thực email' } } } },
     '/listings': { post: { tags: ['Publishing'], summary: '[Seller] Đăng bán một truyện riêng đã hoàn tất', description: 'Tạo bản sao published: bỏ situation / moment_summary / seed_event; giọng đọc sinh lại theo tên trong bản đăng bán. Đổi tên nhân vật là tuỳ chọn (aliases): token không gửi hoặc aliasName rỗng → giữ tên nhân vật gốc (không chặn tên thật). 422 khi hai nhân vật trùng tên, token không có trong truyện, hoặc tên truyện / mô tả / tên nhân vật có từ khoá chặn (errors[].path = listing.title | listing.description | aliases.{NVx}).', security: [{ BearerAuth: [] }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['storyId', 'title', 'priceVnd'], properties: { storyId: { type: 'string', format: 'uuid' }, title: { type: 'string' }, description: { type: 'string' }, priceVnd: { type: 'integer', example: 29000, description: 'Giá người bán tự đặt (VND): 0 = miễn phí (đơn 0đ), hoặc 5.000–500.000 và là bội số 1.000. Sai → 400.' }, aliases: { type: 'array', description: 'Tuỳ chọn. Tên mới cho từng token; thiếu / rỗng → giữ tên gốc.', items: { type: 'object', properties: { token: { type: 'string', example: '{NV1}' }, aliasName: { type: 'string' } } } } } } } } }, responses: { 200: { description: '{ listing } — kèm `cover` (StoryCover; ảnh lấy từ listings.cover_image_key, không có thì bìa của bản đang bán)' }, 403: { description: 'Chưa xác thực email' } } } },
     '/moderation/sellers': { get: { tags: ['Moderation'], summary: '[Specialist] Hồ sơ người bán theo trạng thái (?status=pending)', security: [{ BearerAuth: [] }], responses: { 200: { description: '{ sellers }' } } } },
     '/moderation/sellers/{userId}/decision': { post: { tags: ['Moderation'], summary: '[Specialist] Duyệt / từ chối hồ sơ người bán', security: [{ BearerAuth: [] }], parameters: [{ name: 'userId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['approve'], properties: { approve: { type: 'boolean' } } } } } }, responses: { 200: { description: '{ seller }' } } } },
@@ -1663,16 +1663,16 @@ Mỗi API endpoint đều được chú thích rõ vai trò và điều kiện t
 
     // ---- KID MODE (rev8) — token `kid_session` tu POST /auth/kid-mode/enter ----
     '/kid/me': { get: { tags: ['Kid Mode'], summary: '[Kid Session] Hồ sơ bé đang dùng máy', security: [{ BearerAuth: [] }], responses: { 200: { description: '{ child }' }, 403: { description: 'Không phải token Kid Mode' } } } },
-    '/kid/bookshelf': { get: { tags: ['Kid Mode'], summary: '[Kid Session] Giá sách của bé (chỉ truyện đã sẵn sàng: hoàn tất + đủ giọng đọc)', security: [{ BearerAuth: [] }], responses: { 200: { description: '{ items: [{ storyId, title, cover: StoryCover, coverImageUrl (= cover.imageUrl), totalPages, readingProgress }] }' } } } },
+    '/kid/bookshelf': { get: { tags: ['Kid Mode'], summary: '[Kid Session] Tủ sách của bé (chỉ truyện đã sẵn sàng: hoàn tất + đủ giọng đọc)', security: [{ BearerAuth: [] }], responses: { 200: { description: '{ items: [{ storyId, title, cover: StoryCover, coverImageUrl (= cover.imageUrl), totalPages, readingProgress }] }' } } } },
     '/kid/ui-audio': { get: { tags: ['Kid Mode'], summary: '[Kid Session] Câu đọc dùng chung (tên cảm xúc, câu nhắc)', security: [{ BearerAuth: [] }], responses: { 200: { description: '{ assets: { <key>: { text, audioUrl } } }' } } } },
     '/kid/sessions': {
       post: {
         tags: ['Kid Mode'],
         summary: '[Kid Session] Bắt đầu / tiếp tục lượt đọc',
-        description: 'Truyện phải nằm trên giá của bé và **sẵn sàng cho trẻ** (422 kèm tiến độ giọng đọc nếu chưa). Có lượt `in_progress` thì tiếp tục; không thì tạo lượt mới, `isFirstPlay` = bé chưa từng đọc truyện này (chỉ lượt đầu được chấm EQ). Nội dung trả về **không có đáp án** (answerEmotion, isCorrect, role, feedback); chữ đã thay tên thật.',
+        description: 'Truyện phải nằm trong tủ sách của bé và **sẵn sàng cho trẻ** (422 kèm tiến độ giọng đọc nếu chưa). Có lượt `in_progress` thì tiếp tục; không thì tạo lượt mới, `isFirstPlay` = bé chưa từng đọc truyện này (chỉ lượt đầu được chấm EQ). Nội dung trả về **không có đáp án** (answerEmotion, isCorrect, role, feedback); chữ đã thay tên thật.',
         security: [{ BearerAuth: [] }],
         requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['storyId'], properties: { storyId: { type: 'string', format: 'uuid' } } } } } },
-        responses: { 201: { description: '{ session, story: { pages[{ id, pageOrder, text, audioUrl, imageUrl }], checkpoints[{ id, afterPageId, type, question, questionAudioUrl, options[{ id, text, textAudioUrl }], result }] } }' }, 404: { description: 'Truyện không có trên giá của bé' }, 422: { description: 'Truyện chưa sẵn sàng' } },
+        responses: { 201: { description: '{ session, story: { pages[{ id, pageOrder, text, audioUrl, imageUrl }], checkpoints[{ id, afterPageId, type, question, questionAudioUrl, options[{ id, text, textAudioUrl }], result }] } }' }, 404: { description: 'Truyện không có trong tủ sách của bé' }, 422: { description: 'Truyện chưa sẵn sàng' } },
       },
     },
     '/kid/sessions/{sessionId}': { get: { tags: ['Kid Mode'], summary: '[Kid Session] Nội dung + câu đã trả lời của lượt đọc', security: [{ BearerAuth: [] }], parameters: [{ name: 'sessionId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }], responses: { 200: { description: '{ session, story }' } } } },

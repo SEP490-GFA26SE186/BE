@@ -24,7 +24,7 @@ const PLAY_STORY_INCLUDE = {
   },
 };
 
-const notFound = () => ApiError.notFound('Không tìm thấy truyện trên giá sách của bé.');
+const notFound = () => ApiError.notFound('Không tìm thấy truyện trong tủ sách của bé.');
 
 /** Truyen phai nam tren gia cua be VA san sang (da hoan tat + du giong doc khop chu). */
 async function assertPlayable(childId, storyId) {

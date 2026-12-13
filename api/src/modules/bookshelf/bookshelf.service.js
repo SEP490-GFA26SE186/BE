@@ -152,8 +152,8 @@ const addToBookshelf = async (user, { childId, storyId }) => {
 const removeFromBookshelf = async (user, { childId, storyId }) => {
   const child = await verifyChildAccess(user, childId);
   const { count } = await prisma.bookshelfItem.deleteMany({ where: { childId: child.id, storyId } });
-  if (count === 0) throw ApiError.notFound('Truyện không có trên giá sách của bé.');
-  return { message: 'Đã bỏ truyện khỏi giá sách' };
+  if (count === 0) throw ApiError.notFound('Truyện không có trong tủ sách của bé.');
+  return { message: 'Đã bỏ truyện khỏi tủ sách' };
 };
 
 /** Truyen co tren gia cua be nao (cua phu huynh nay) — cho nut "Dua len gia sach" o editor. */
