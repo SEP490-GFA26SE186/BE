@@ -11,6 +11,7 @@ import { loadStorySettings } from './lib/storySettings.js';
 import { dispatchNarration, prepareNarration } from './stories.narration.service.js';
 import { storyStatusFromPages } from './lib/completeness.js';
 import { assertCustomLayout } from './lib/customRules.js';
+import { findRenamedCharacters, tokenAppears } from './lib/renameGuard.js';
 import {
   blankToNull,
   editedOrigin,
@@ -30,6 +31,21 @@ const tokenizeText = (text, nameContext, path) => {
   const value = blankToNull(text);
   return value == null ? null : tokenizeOrReject(value.trim(), nameContext, path);
 };
+
+/** Ten hien thi cua token (ten nhan vat dung truoc ten con trong nameMap). */
+const tokenLabel = (nameMap, token) => nameMap.find((m) => m.token === token)?.name ?? token;
+
+/** Truyen AI: chu moi cua trang khong duoc doi ten / doi vai nhan vat (2026-12-13). */
+function assertNoRename(page, newText, nameMap) {
+  const renamed = findRenamedCharacters(page.contentText, newText);
+  if (!renamed.length) return;
+  const label = (v) => (/^\{NV\d+\}$/.test(v) ? tokenLabel(nameMap, v) : v);
+  const pairs = renamed.map(({ token, replacement }) => `"${label(token)}" thành "${label(replacement)}"`);
+  const message =
+    `Truyện AI không đổi được tên nhân vật (đang đổi ${pairs.join(', ')}). ` +
+    'Hãy giữ tên cũ hoặc gọi bằng "bé", "con"; muốn đổi tên thì sửa trong hồ sơ nhân vật.';
+  throw new ApiError(StatusCodes.UNPROCESSABLE_ENTITY, message, [{ path: `pages.${page.id}`, message }]);
+}
 
 async function findPage(tx, storyId, pageId) {
   const page = await tx.storyPage.findFirst({ where: { id: pageId, storyId } });
@@ -93,14 +109,16 @@ const inTransaction = (fn) => prisma.$transaction(fn, TX_OPTIONS);
 
 const updatePage = (user, storyId, pageId, { contentText }) =>
   inTransaction(async (tx) => {
-    await lockForWrite(tx, user, storyId);
+    const story = await lockForWrite(tx, user, storyId);
     const page = await findPage(tx, storyId, pageId);
     const nameContext = await loadNameContextForStory(tx, storyId);
+    const text = tokenizeText(contentText, nameContext, 'contentText');
+    if (story.length !== 'custom') assertNoRename(page, text, nameContext.nameMap);
 
     await tx.storyPage.update({
       where: { id: page.id },
       data: {
-        contentText: tokenizeText(contentText, nameContext, 'contentText'),
+        contentText: text,
         origin: editedOrigin(page.origin),
         // Chu doi thi giong doc cu sai; TTS se sinh lai.
         audioKey: null,
@@ -277,9 +295,23 @@ const deleteCheckpoint = async (user, storyId, checkpointId) => {
  * Hoan tat: dat reviewed_at, roi (use_tts) dua cac doan thieu / lech audio di doc (spec TTS §5.2).
  * Job day SAU commit; Redis loi thi clip thanh failed, hoan tat van thanh cong (khong co credit).
  */
+/** Truyen AI: nhan vat chinh phai con xuat hien it nhat mot lan khi hoan tat. */
+async function assertMainCharacterKept(tx, storyId, pages) {
+  const main = await tx.storyCharacter.findFirst({
+    where: { storyId, isMain: true },
+    select: { token: true, aliasName: true, character: { select: { name: true } } },
+  });
+  if (!main || tokenAppears(pages.map((p) => p.contentText), main.token)) return;
+  const name = main.character?.name ?? main.aliasName ?? 'nhân vật chính';
+  throw new ApiError(
+    StatusCodes.UNPROCESSABLE_ENTITY,
+    `Truyện cần nhắc tới ${name} (nhân vật chính) ít nhất một lần. Hãy thêm tên ${name} vào một trang rồi hoàn tất.`,
+  );
+}
+
 const reviewStory = async (user, storyId, narrationOptions) => {
   const { detail, jobs } = await inTransaction(async (tx) => {
-    await lockForWrite(tx, user, storyId);
+    const story = await lockForWrite(tx, user, storyId);
 
     const pages = await tx.storyPage.findMany({
       where: { storyId },
@@ -290,6 +322,7 @@ const reviewStory = async (user, storyId, narrationOptions) => {
     const gaps = findReviewGaps({ pages, checkpoints });
     // Ca truyen (chu AI + chu phu huynh): danh sach tu khoa co the da doi tu luc viet.
     if (!gaps.length) await assertNoBlockedKeywords(tx, storyId);
+    if (!gaps.length && story.length !== 'custom') await assertMainCharacterKept(tx, storyId, pages);
     if (gaps.length > 0) {
       throw new ApiError(
         StatusCodes.UNPROCESSABLE_ENTITY,

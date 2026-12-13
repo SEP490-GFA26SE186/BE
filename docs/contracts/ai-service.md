@@ -48,6 +48,7 @@ Client ──> api (Express)          KHÔNG gọi service ai trực tiếp
 | POST | `/v1/images/portrait` | `character_portrait` | JSON + 2 file ảnh trên Storage (trả key) |
 | POST | `/v1/images/scene` | `scene_image` | JSON + 1 file ảnh trên Storage (trả key) |
 | POST | `/v1/tts/synthesize` | `narration` | JSON + 1 file audio trên Storage (trả key) |
+| POST | `/v1/story/rewrite-page` | `page_rewrite` | JSON: viết lại **một trang** theo yêu cầu phụ huynh, hoặc từ chối. Node gọi **đồng bộ** trong request (không qua queue). Chi tiết: `ai/docs/05-api-contract.md`, spec `docs/superpowers/specs/2026-12-13-ai-page-rewrite-design.md` |
 
 Không còn `/v1/generate/story-page` và `/v1/generate/narration`: AI viết **cả truyện một lần**,
 không có endpoint viết lại một trang hay điền một điểm dừng.
@@ -308,6 +309,7 @@ tệ nhất ~300s trong service. Node phải chờ lâu hơn thế, nếu không
 | `story_text` | `/v1/story/generate` | 320 000 ms | `AI_TIMEOUT_MS_STORY_TEXT` |
 | `character_portrait` | `/v1/images/portrait` | 90 000 ms | `AI_TIMEOUT_MS_CHARACTER_PORTRAIT` |
 | `scene_image` | `/v1/images/scene` | 90 000 ms | `AI_TIMEOUT_MS_SCENE_IMAGE` |
+| `page_rewrite` | `/v1/story/rewrite-page` | 60 000 ms | `AI_TIMEOUT_MS_PAGE_REWRITE` (đồng bộ) |
 | `narration` | `/v1/tts/synthesize` | 150 000 ms | `AI_TIMEOUT_MS_NARRATION` |
 
 Đổi `LLM_TIMEOUT_SECONDS` (service `ai`) thì phải kiểm lại `AI_TIMEOUT_MS_STORY_TEXT` (worker), và

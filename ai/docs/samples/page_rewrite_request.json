@@ -1,0 +1,33 @@
+{
+  "request_id": "b2c3d4-rewrite-demo",
+  "age_min": 6,
+  "age_max": 6,
+  "tone": "gentle",
+  "context": {
+    "topic_title": "Khi bị giành đồ chơi",
+    "guidance": "Bé bị bạn giành đồ chơi, bé giận rồi tìm cách nói ra thay vì giật lại.",
+    "sub_skills": [{"name": "Bình tĩnh lại khi cảm xúc mạnh", "description": "Trẻ dùng cách hạ nhiệt khi giận hoặc buồn."}]
+  },
+  "characters": [
+    {"token": "{NV1}", "description": "bé trai 6 tuổi, áo xanh", "is_main": true},
+    {"token": "{NV2}", "description": "bạn cùng lớp", "is_main": false}
+  ],
+  "pages": [
+    {"order": 1, "text": "Buổi sáng, {NV1} mang chiếc xe cứu hỏa màu đỏ tới lớp. {NV1} đặt xe lên bàn và đẩy cho xe chạy vòng quanh. Tiếng còi xe kêu te te vui tai."},
+    {"order": 2, "text": "{NV2} chạy tới và cầm lấy chiếc xe. {NV2} nói rằng đến lượt mình chơi rồi. {NV1} đứng im, hai tay nắm chặt, mặt đỏ bừng lên, môi mím lại."},
+    {"order": 3, "text": "{NV1} hít một hơi thật sâu rồi nói với {NV2} rằng mình đang chơi dở. Hai bạn cùng nhìn chiếc xe. {NV2} gật đầu và hẹn sẽ chờ tới lượt."}
+  ],
+  "target_order": 2,
+  "checkpoints": [
+    {"after_order": 2, "type": "emotion_self", "question": "{NV1} đang cảm thấy thế nào?", "answer_emotion": "angry", "target": null, "options": []},
+    {"after_order": 3, "type": "problem_solving", "question": "Nếu là {NV1}, con sẽ làm gì?", "options": [
+      {"text": "Nói với bạn là mình đang chơi", "role": "constructive", "is_correct": null},
+      {"text": "Bỏ đi chỗ khác", "role": "avoidant", "is_correct": null},
+      {"text": "Giật lại chiếc xe", "role": "impulsive", "is_correct": null}
+    ]}
+  ],
+  "instruction": "Cho {NV2} xin chơi lịch sự hơn một chút",
+  "limits": {"page_min_words": 20, "page_max_words": 70, "sentence_max_words": 15},
+  "forbidden_terms": ["Bin", "Na"],
+  "blocked_keywords": [{"keyword": "đánh", "severity": "block"}]
+}

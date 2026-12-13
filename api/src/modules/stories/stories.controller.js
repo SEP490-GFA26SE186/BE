@@ -2,6 +2,7 @@ import { StatusCodes } from 'http-status-codes';
 import storiesService from './stories.service.js';
 import analysisService from './stories.analysis.service.js';
 import editorService from './stories.editor.service.js';
+import rewriteService from './stories.rewrite.service.js';
 import generationService from './stories.generation.service.js';
 import narrationService from './stories.narration.service.js';
 import imagesService from './stories.images.service.js';
@@ -61,6 +62,22 @@ const updatePage = catchAsync(async (req, res) => {
   const { id, pageId } = req.params;
   const story = await editorService.updatePage(req.user, id, pageId, req.body);
   return ApiResponse.success(res, { message: 'Đã lưu trang', data: { story } });
+});
+
+const rewritePage = catchAsync(async (req, res) => {
+  const { id, pageId } = req.params;
+  const data = await rewriteService.rewritePage(req.user, id, pageId, req.body);
+  return ApiResponse.success(res, { data });
+});
+
+const getRewriteQuota = catchAsync(async (req, res) => {
+  const pageRewrite = await rewriteService.loadRewriteQuota(undefined, req.user.id);
+  return ApiResponse.success(res, { data: { pageRewrite } });
+});
+
+const buyRewritePack = catchAsync(async (req, res) => {
+  const data = await rewriteService.buyRewritePack(req.user);
+  return ApiResponse.created(res, { message: 'Đã mua thêm lượt nhờ AI sửa', data });
 });
 
 const createPage = catchAsync(async (req, res) => {
@@ -166,6 +183,9 @@ export default {
   deleteStory,
   setCover,
   updatePage,
+  rewritePage,
+  getRewriteQuota,
+  buyRewritePack,
   createPage,
   deletePage,
   updateCheckpoint,

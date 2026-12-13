@@ -19,4 +19,8 @@ export const AI_JOB = {
   NARRATION: 'narration',
   // Phan tich loi ke "Ke chuyen nha minh": goi DONG BO tu API (khong qua queue), khong tru credit.
   STORY_ANALYSIS: 'story_analysis',
+  // Nho AI sua mot trang: goi DONG BO tu API; 5 luot mien phi / ngay roi mua goi luot (spec page-rewrite).
+  PAGE_REWRITE: 'page_rewrite',
+  // Khong phai loi goi AI: dong ai_requests ghi lan mua goi luot (credit hold + consume).
+  PAGE_REWRITE_PACK: 'page_rewrite_pack',
 };

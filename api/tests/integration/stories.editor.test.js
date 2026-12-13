@@ -108,6 +108,36 @@ test('updatePage: trang origin ai -> ai_edited', { skip }, async () => {
   assert.equal((await pageRow(page.id)).origin, 'ai_edited');
 });
 
+test('updatePage truyen AI: doi ten / doi vai nhan vat -> 422, khong luu; xung ho -> 200', { skip }, async () => {
+  const f = await family();
+  const story = await createStory(f);
+  const page = story.pages[0];
+  const old = '{NV1} chạy ra sân. {NV2} gọi theo.';
+  await prisma.storyPage.update({ where: { id: page.id }, data: { origin: 'ai', contentText: old } });
+  const put = (contentText) => call(f, 'PUT', `/stories/${story.id}/pages/${page.id}`, { contentText });
+
+  let res = await put('Tí chạy ra sân. Mít gọi theo.');
+  assert.equal(res.status, 422);
+  assert.match(res.body.message, /"Bin" thành "Tí"/);
+  assert.equal(res.body.errors[0].path, `pages.${page.id}`);
+  res = await put('Mít chạy ra sân. Mít gọi theo.');
+  assert.equal(res.status, 422);
+  assert.match(res.body.message, /"Bin" thành "Mít"/);
+  assert.equal((await pageRow(page.id)).contentText, old);
+
+  res = await put('Bé chạy ra sân cùng bạn Nam. Mít gọi theo.');
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+});
+
+test('updatePage truyen tu viet: doi ten khong bi chan', { skip }, async () => {
+  const f = await family();
+  const story = await createStory(f, 'custom');
+  const page = story.pages[0];
+  await prisma.storyPage.update({ where: { id: page.id }, data: { contentText: '{NV1} chạy ra sân.' } });
+  const res = await call(f, 'PUT', `/stories/${story.id}/pages/${page.id}`, { contentText: 'Tí chạy ra sân.' });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+});
+
 test('updatePage: trang cua truyen khac -> 404', { skip }, async () => {
   const f = await family();
   const a = await createStory(f);
@@ -448,6 +478,18 @@ test('review: con trang trong / diem dung thieu -> 422 kem danh sach; reviewedAt
   assert.ok(errs.includes(`pages.${story.pages.find((p) => p.pageOrder === 3).id}`));
   // Khung short co 4 diem dung chua viet.
   assert.equal(errs.filter((p) => p.startsWith('checkpoints.')).length, 4);
+  assert.equal((await storyRow(story.id)).reviewedAt, null);
+});
+
+test('review truyen AI: khong trang nao con nhan vat chinh -> 422', { skip }, async () => {
+  const f = await family();
+  const story = await createStory(f, 'short');
+  await fillPages(story);
+  // Bo diem dung de khong vuong loi "con cho chua viet" (kiem truoc).
+  await prisma.storyCheckpoint.deleteMany({ where: { storyId: story.id } });
+  const res = await call(f, 'POST', `/stories/${story.id}/review`);
+  assert.equal(res.status, 422);
+  assert.match(res.body.message, /Bin \(nhân vật chính\)/);
   assert.equal((await storyRow(story.id)).reviewedAt, null);
 });
 

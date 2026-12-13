@@ -17,7 +17,7 @@ export default {
   '/plans/{id}': { get: { tags: ['Plans'], summary: 'Chi tiết gói', parameters: [path('id')], responses: { 200: { description: 'gói' }, 404: { description: 'Không có' } } } },
 
   '/payments/orders': {
-    get: { tags: ['Payments'], summary: '[Parent] Lịch sử thanh toán (đơn có phí) + trạng thái / hạn hoàn tiền từng mục', security: bearer, responses: { 200: { description: '{ refundWindowDays, orders: [{ id, totalVnd, paidAt, items: [{ id, itemType, title, unitPriceVnd, status, refund, refundable, deadline, reason }] }] }' } } },
+    get: { tags: ['Payments'], summary: '[Parent] Lịch sử thanh toán (đơn có phí) + trạng thái / hạn hoàn tiền từng mục', security: bearer, responses: { 200: { description: '{ refundWindowDays, orders: [{ id, totalVnd, paidAt, items: [{ id, itemType, title, listingId, currentListingId (phiên bản đang giữ quyền đọc), cover, unitPriceVnd, status, refund, refundable, deadline, reason }] }] }' } } },
   },
   '/payments/order-items/{itemId}/refund': {
     post: {

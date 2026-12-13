@@ -50,3 +50,15 @@ class LlmAnalyzeOutput(BaseModel):
     seed_event: str | None = None
     sub_skill_codes: list[str]
     reasons: list[str] = []
+
+
+class LlmRewriteOutput(BaseModel):
+    """Shape the LLM returns for POST /v1/story/rewrite-page (page-rewrite spec 5.1).
+
+    Lax on purpose: the rewrite validator enforces the rules so a retry can name them.
+    `status` is "ok" (text set) or "refused" (reason set).
+    """
+
+    status: str
+    text: str | None = None
+    reason: str | None = None

@@ -9,6 +9,7 @@ from typing import Literal, Protocol
 from pydantic import BaseModel
 
 from app.schemas.analyze import StoryAnalyzeRequest
+from app.schemas.rewrite import PageRewriteRequest
 from app.schemas.story import StoryGenerateRequest
 
 
@@ -23,7 +24,8 @@ class StoryLLMCall:
     # `frame` is in the port although Gemini ignores it: it is the price for the mock to
     # build an output that fits the frame (and read `__force`) without parsing the prompt
     # back. Kept explicit here rather than hidden behind another abstraction (spec 9.1).
-    frame: StoryGenerateRequest | StoryAnalyzeRequest  # analysis: family-story spec 5.3
+    # analysis: family-story spec 5.3; page rewrite: page-rewrite spec 5.1
+    frame: StoryGenerateRequest | StoryAnalyzeRequest | PageRewriteRequest
     contents: list[Turn]  # multi-turn; includes the fix-up turn on a retry (spec 8.2)
     response_schema: type[BaseModel]
     max_output_tokens: int  # text cap + thinking budget (the value sent to the SDK)

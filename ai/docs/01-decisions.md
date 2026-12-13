@@ -19,8 +19,13 @@
 **Tạo truyện**
 - Hai chế độ dùng chung một editor: **Viết giúp tôi** (AI viết cả truyện **một lần**, phụ huynh
   sửa tay nếu cần) và **Tự viết** (hoàn toàn thủ công, không dùng AI cho chữ).
-- Không có AI viết lại từng trang hay điền từng điểm dừng — để chi phí mỗi truyện cố định.
-  Sinh lại cả truyện tính như một lần tạo mới.
+- ~~Không có AI viết lại từng trang hay điền từng điểm dừng — để chi phí mỗi truyện cố định.~~
+  **Đổi 2026-12-13 (người dùng chốt):** có **AI viết lại một trang** theo yêu cầu của phụ huynh
+  (`POST /v1/story/rewrite-page`, prompt `rewrite_page.v1`), vì phụ huynh sửa tay lạc đề làm câu hỏi điểm
+  dừng không còn khớp; AI giữ nhân vật / mạch / câu hỏi, được **từ chối** yêu cầu lạc đề. Chi phí kiểm soát
+  ở Node: 5 lượt miễn phí / ngày / tài khoản, sau đó mua gói 5 lượt = 1 credit (spec
+  `BE/docs/superpowers/specs/2026-12-13-ai-page-rewrite-design.md`). Vẫn **không** có AI điền từng điểm
+  dừng. Sinh lại cả truyện tính như một lần tạo mới.
 - Không có bước dàn ý trước.
 - Phụ huynh chọn nhân vật bằng danh sách tích — **không có ô gán vai**.
 - Đầu vào: con, nhân vật, **bài học** (gắn 1 năng lực CASEL), chuyện thật (tuỳ chọn), độ dài,
@@ -291,7 +296,7 @@ số mục trong ngoặc là số mục của spec đó)*
 | Bước dàn ý trước khi viết | Không cần |
 | AI sinh truyện theo từng lượt chơi | AI chỉ chạy lúc tạo truyện |
 | Model ảnh chạy local trên máy dev | Máy không có GPU |
-| AI viết lại một trang / điền một điểm dừng | Khó kiểm soát chi phí |
+| AI điền một điểm dừng | Khó kiểm soát chi phí (AI viết lại một trang: làm lại 2026-12-13, xem "Tạo truyện") |
 | Chế độ giờ ngủ (bedtime) | Nhóm quyết định bỏ |
 | Thông báo trong app | Thay bằng trạng thái trên giao diện + email |
 | Gói credit mua lẻ, chuyển doanh thu sang credit | Credit chỉ đến từ gói |

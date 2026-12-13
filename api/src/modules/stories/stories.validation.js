@@ -162,6 +162,19 @@ const createPage = z.object({
 
 const deletePage = z.object({ params: pageParams });
 
+// Nho AI sua mot trang (spec page-rewrite §4.1). currentText = chu dang thay o editor (co the chua luu).
+const rewritePage = z.object({
+  params: pageParams,
+  body: z.object({
+    instruction: z
+      .string({ error: 'Hãy nhập yêu cầu sửa' })
+      .trim()
+      .min(1, 'Hãy nhập yêu cầu sửa')
+      .max(300, 'Yêu cầu không quá 300 ký tự'),
+    currentText: pageText.nullable().optional(),
+  }),
+});
+
 const checkpointOption = z.object({
   text: text('Phương án', 300).nullable().optional(),
   role: z.enum(OPTION_ROLES, { error: 'Vai của phương án phải là constructive, avoidant hoặc impulsive' }).optional(),
@@ -229,6 +242,7 @@ export default {
   deleteStory,
   bindCharacters,
   updatePage,
+  rewritePage,
   createPage,
   deletePage,
   updateCheckpoint,

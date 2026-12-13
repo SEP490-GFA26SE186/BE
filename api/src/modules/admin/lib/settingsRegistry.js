@@ -25,6 +25,15 @@ export const SETTINGS_REGISTRY = {
     group: 'ai', label: 'Credit cho một tranh cảnh AI', unit: 'credit', ...int(0, 100), default: 1,
     hint: 'Mỗi truyện tối đa 4 cảnh. Trừ khi bắt đầu vẽ, hoàn lại nếu lỗi.',
   },
+  'ai_cost.page_rewrite_pack': {
+    group: 'ai', label: 'Credit cho một gói thêm lượt nhờ AI sửa trang', unit: 'credit', ...int(1, 100), default: 1,
+  },
+  'limits.page_rewrite_per_day': {
+    group: 'ai', label: 'Lượt nhờ AI sửa trang miễn phí mỗi ngày', unit: 'lượt', ...int(0, 100), default: 5,
+  },
+  'limits.page_rewrite_pack_size': {
+    group: 'ai', label: 'Số lượt trong một gói mua thêm', unit: 'lượt', ...int(1, 100), default: 5,
+  },
   'finance.usd_vnd': {
     group: 'ai', label: 'Tỉ giá quy đổi chi phí AI', unit: 'đ / 1 USD', ...int(15_000, 40_000), default: 26_000,
     hint: 'Chi phí nhà cung cấp AI ghi bằng USD; chỉ dùng cho báo cáo.',
