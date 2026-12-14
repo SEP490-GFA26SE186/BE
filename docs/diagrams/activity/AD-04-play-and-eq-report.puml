@@ -28,7 +28,7 @@ repeat
   :Open a story from the bookshelf;
   |System|
   if (Ready for child?\n(reviewed, all clips ready if narration on,\nlisting not suspended / taken down)) then (no)
-    :422 Story not ready / temporarily taken down;
+    :Story not ready / temporarily taken down;
   else (yes)
     :Resume or create play session\n(is_first_play on first time);
     repeat

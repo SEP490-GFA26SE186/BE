@@ -28,9 +28,9 @@ switch (Entry?)
 case (Family story)
   :Family story: tell it,\npick up to 5 characters, length, voice;
   |System|
-  :Replace real names with {NVx} tokens,\ncheck blocked keywords and daily limit (30);
+  :Replace real names with {NVx} tokens,\ncheck blocked keywords;
   |AI Service|
-  :Analyze the story (synchronous, 0 credit):\nhard moment or seed event + 1-2 sub-skills;
+  :Analyze the story (synchronous, 0 credit):\nsuggest 1-2 sub-skills;
   |Parent|
   :Confirm summary and sub-skills\n(change skills or "story only, no scoring");
 case (Model story)
@@ -39,7 +39,7 @@ case (Handwritten)
   :Choose "write it myself"\n(up to 5 characters, voice);
 endswitch
 |System|
-:Check max 5 characters (422), create draft\nand page layout (short 6p, medium 8p, long 10p, custom 4-20p),\nfill scored slots with published template versions;
+:Check max 5 characters, create draft\nand page layout (short 6p, medium 8p, long 10p, custom 4-20p),\nfill scored slots with published template versions;
 if (Handwritten story?) then (no)
   |Parent|
   :Click "Create & let AI write";
@@ -52,7 +52,7 @@ if (Handwritten story?) then (no)
     |System|
     :Add the pack credits (never expire);
   endwhile (yes)
-  :Hold credit, status = generating,\nenqueue story_text job;
+  :Hold credit, status = generating;
   |AI Service|
   :Write the whole story from template slots\n(sees {NVx} tokens only);
   |System|

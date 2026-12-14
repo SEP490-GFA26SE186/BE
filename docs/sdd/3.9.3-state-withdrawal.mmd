@@ -1,7 +1,7 @@
 ---
 title: State Diagram - Withdrawal
 ---
-%%{init: {"theme": "neutral", "themeVariables": {"fontFamily": "Arial"}}}%%
+%%{init: {"theme": "neutral", "flowchart": {"curve": "step"}, "themeVariables": {"fontFamily": "Arial"}}}%%
 stateDiagram-v2
   [*] --> requested : Seller requests (amount held)
   requested --> paid : Admin transfers manually, marks paid

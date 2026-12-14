@@ -14,14 +14,14 @@ flowchart TB
   end
   subgraph L_P["Specialist"]
     direction TB
-    d_prof{{"Approve seller profile?"}}
-    a_claim("Claim review (30 min, narration ready), view 100% of pages, add comments")
-    d_dec{{"Decision?"}}
+    d_prof{"Approve seller profile?"}
+    a_claim("Claim review (narration ready), view 100% of pages, add comments")
+    d_dec{"Decision?"}
   end
   subgraph L_S["System"]
     direction TB
-    d_names{{"Duplicate name or blocked keyword?"}}
-    s_copy("Create published copy (no family story), copy ready scene images and cover, regenerate narration with the names of the copy, listing = submitted")
+    d_names{"Duplicate name or blocked keyword?"}
+    s_copy("Create a published copy of the story, listing = submitted")
     s_chg("listing = changes_requested / rejected (optional strike on reject, AD-05)")
     s_pub("listing = published (buyers can buy it, AD-03)")
   end
@@ -32,7 +32,7 @@ flowchart TB
   d_prof -- "yes" --> a_submit
   a_rej --> n_end
   a_submit --> d_names
-  d_names -- "yes: 422, fix" --> a_submit
+  d_names -- "yes: fix" --> a_submit
   d_names -- "no" --> s_copy
   s_copy --> a_claim
   a_claim --> d_dec
