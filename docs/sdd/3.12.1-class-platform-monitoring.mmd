@@ -6,6 +6,7 @@ classDiagram
   direction TB
   class MonitoringRoutes {
     <<controller>>
+    +GET /market/report-categories
     +POST /market/listings/:listingId/reports
     +GET /moderation/reports
     +POST /moderation/reports/:reportId/dismiss
@@ -14,6 +15,7 @@ classDiagram
     +POST /sellers/me/strikes/:strikeId/appeal
     +POST /admin/appeals/:appealId/decision
     +POST /moderation/audits/run
+    +GET /moderation/ai-flags
     +POST /moderation/ai-flags/:userId/block
   }
   class MonitoringService {
@@ -26,7 +28,25 @@ classDiagram
     +appealStrike(user, strikeId, reason) StrikeAppeal
     +decideAppeal(admin, appealId, body) AppealResult
     +scheduleRandomAudits(db, now) AuditResult
+    +listAiFlags(query) Object
     +setAiBlock(moderator, userId, body) void
+  }
+  class AiViolationsStore {
+    <<store>>
+    +recordAiViolation(tx, violation, now) ViolationStatus
+    +currentAiViolationStatus(db, userId, now) ViolationStatus
+    +loadAiViolationSettings(db) Object
+  }
+  class AiViolationRules {
+    <<utility>>
+    +AI_VIOLATION_DEFAULTS = limit 5, windowHours 24, blockDays 1
+    +windowStart(now, windowHours, resetAt) DateTime
+    +violationStatus(count, limit) Object
+    +aiViolationError(statusCode, reason, violation) ApiError
+  }
+  class AiCallingServices {
+    <<service>>
+    analyze, write story, scene images, rewrite page
   }
   class MonitoringRules {
     <<utility>>
@@ -34,6 +54,7 @@ classDiagram
     +strikeExpiry(issuedAt, validDays) DateTime
     +isStrikeActive(strike, now) bool
     +auditDue(now) bool
+    +REPORT_CATEGORY_LABELS
   }
   class WorkerCron {
     <<worker>>
@@ -47,6 +68,7 @@ classDiagram
     -UUID id
     -UUID listingId
     -UUID reporterId
+    -UUID pageId
     -ReportCategory category
     -ReportStatus status
     -DateTime createdAt
@@ -70,6 +92,31 @@ classDiagram
     -UUID decidedBy
     -String decisionNote
   }
+  class AiViolation {
+    <<entity>>
+    -UUID id
+    -UUID userId
+    -AiViolationSource source
+    -AiRequestType requestType
+    -UUID aiRequestId
+    -String keyword
+    -DateTime createdAt
+  }
+  class User {
+    <<entity>>
+    -DateTime aiBlockedUntil
+    -DateTime aiViolationsResetAt
+  }
+  class ReportCategory {
+    <<enumeration>>
+    scary
+    violent
+    inappropriate_lesson
+    personal_info
+    plagiarism
+    technical_error
+    other
+  }
   class ReportStatus {
     <<enumeration>>
     open
@@ -92,4 +139,11 @@ classDiagram
   PrismaClient ..> StrikeAppeal
   CreatorStrike "1" --> "0..1" StrikeAppeal : appealed by
   ContentReport --> ReportStatus
+  ContentReport --> ReportCategory
+  AiCallingServices ..> AiViolationsStore : keyword hit / AI blocked
+  AiViolationsStore ..> AiViolationRules : 5 in 24 h
+  AiViolationsStore ..> AiViolation : inserts
+  AiViolationsStore ..> User : sets aiBlockedUntil +1 day
+  MonitoringService ..> AiViolation : lists AI flags
+  MonitoringService ..> User : manual block / unblock
   CreatorStrike --> StrikeSource

@@ -5,14 +5,14 @@ title: "AD-05: Report and Handle a Published Story (Buyer and Seller are Parent 
 flowchart TB
   subgraph L_B["Buyer"]
     direction TB
-    a_report("Report a published listing (category, optional page)")
+    a_report("Report a published listing from its page or the bookshelf card menu (category incl. plagiarism, optional page)")
   end
   subgraph L_S["System"]
     direction TB
     start((" "))
     d_trig{{"How does the review start?"}}
     s_audit("Weekly cron: random audit (skip listings approved in last 30 days)")
-    d_three{{">= 3 distinct reporters in 24 h?"}}
+    d_three{{">= 3 distinct buyers reported in 24 h? (only buyers count)"}}
     s_auto("Auto-suspend listing, open follow-up review")
     s_keep("Keep: listing stays / returns to published (audit never suspends it), open reports dismissed")
     s_take("Take down: listing archived, reports resolved, issue strike (90 days)")

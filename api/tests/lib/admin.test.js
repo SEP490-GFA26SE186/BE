@@ -56,6 +56,8 @@ test('khoang thoi gian theo ngay VN; quy doi chi phi AI; lai lo; doi soat vi', (
   assert.equal(vnDay(new Date('2026-10-17T17:30:00Z')), '2026-10-18');
   assert.deepEqual(rangeOf('today', now).from, new Date('2026-10-17T17:00:00Z'));
   assert.deepEqual(rangeOf('7d', now).from, new Date('2026-10-11T17:00:00Z'));
+  // khoang thoi gian khong hop le -> mac dinh 30 ngay (tinh ca hom nay)
+  assert.deepEqual(rangeOf('abc', now), { from: new Date('2026-09-18T17:00:00Z'), to: now });
   assert.equal(microsToVnd(1_500_000n, 26000), 39000);
   assert.deepEqual(profitAndLoss({ platformRevenue: 100000, aiCostVnd: 25000 }), { platformRevenue: 100000, aiCostVnd: 25000, grossProfit: 75000, margin: 0.75 });
   assert.equal(profitAndLoss({ platformRevenue: 0, aiCostVnd: 10 }).margin, null);

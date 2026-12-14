@@ -1,0 +1,142 @@
+---
+title: Sequence Diagram - Ask AI To Rewrite A Page
+config:
+  theme: neutral
+  themeVariables:
+    background: '#ffffff'
+    noteBkgColor: '#ffffff'
+    noteBorderColor: '#999999'
+    noteTextColor: '#000000'
+---
+sequenceDiagram
+  autonumber
+  actor U as Parent
+  participant W as Web App
+  participant R as :StoriesRoutes
+  participant A as :AuthMiddleware
+  participant V as :ValidateMiddleware
+  participant C as :StoriesController
+  participant RS as :StoriesRewriteService
+  participant S as :StoriesService
+  participant RG as :RenameGuard
+  participant CL as :CreditLedger
+  participant AI as :AiClient
+  participant DB as Database
+  participant AIS as AI Service
+
+  Note over U,AIS: 1. Ask AI to rewrite a page (suggestion only, not saved)
+  U->>+W: On a page of an AI story, type a request, click "Nhờ AI sửa"
+  W->>+R: POST /api/v1/stories/:id/pages/:pageId/rewrite {instruction, currentText}
+  R->>+A: auth, authorize(parent)
+  A-->>-R: next() (req.user)
+  R->>+V: validate(StoriesValidation.rewritePage)
+  alt invalid body (instruction empty or over 300 chars)
+    V-->>W: 400 Validation failed (errors)
+    W-->>U: Show field errors
+  else valid
+    V-->>-R: next()
+    R->>+C: rewritePage(req, res)
+    C->>+RS: rewritePage(user, storyId, pageId, body)
+    RS->>+DB: SELECT users.aiBlockedUntil, story (owner), pages, characters, checkpoints
+    DB-->>-RS: user, story
+    alt AI use locked (aiBlockedUntil > now)
+      RS-->>C: ApiError 403
+      C-->>W: 403 AI use is temporarily locked
+      W-->>U: Show error (parent can still edit by hand)
+    else self-written story (length custom) / page not found
+      RS-->>C: ApiError 422 / 404
+      C-->>W: 422 Only AI stories can be rewritten / 404
+      W-->>U: Show error
+    else allowed
+      RS->>+S: tokenizeOrReject(instruction, currentText)
+      S-->>-RS: tokenized texts (real name outside the story -> 422)
+      RS->>+DB: SELECT blocked keywords
+      DB-->>-RS: keywords
+      alt blocked keyword
+        RS->>+DB: INSERT ai_violations (keyword), 5 in 24 h -> SET users.ai_blocked_until +1 day
+        DB-->>-RS: violation count
+        RS-->>C: ApiError 422 (aiViolation)
+        C-->>W: 422 Unsuitable words
+        W-->>U: Show error + violations left
+      else clean
+        RS->>+DB: loadRewriteQuota: COUNT ai_requests page_rewrite (not failed) and page_rewrite_pack since 00:00 VN
+        DB-->>-RS: used, packs
+        alt remaining = 5 free + packs x 5 - used is 0
+          RS-->>C: ApiError 429
+          C-->>W: 429 No rewrites left today
+          W-->>U: Offer to buy a pack (part 2)
+        else turns left
+          RS->>+DB: INSERT ai_requests (page_rewrite, processing, 0 credit)
+          DB-->>-RS: aiRequest
+          RS->>+AI: callAi(page_rewrite, story context + target page + instruction)
+          AI->>+AIS: POST /v1/story/rewrite-page (prompt rewrite_page.v1.1)
+          AIS-->>-AI: {status ok, text} / {status refused, reason}
+          AI-->>-RS: result / error
+          RS->>+RG: findRenamedCharacters(sentText, text)
+          RG-->>-RS: [] / renamed (output invalid)
+          alt AI error / invalid output (unknown token, real name, renamed character)
+            RS->>+DB: UPDATE ai_requests SET failed (turn not used)
+            DB-->>-RS: updated
+            RS-->>C: ApiError 502
+            C-->>W: 502 Could not rewrite, try again
+            W-->>U: Show error
+          else AI blocked the request
+            RS->>+DB: UPDATE ai_requests SET blocked, INSERT ai_violations (ai_blocked)
+            DB-->>-RS: violation count
+            RS-->>C: ApiError 422 (aiViolation)
+            C-->>W: 422 Request not suitable for children
+            W-->>U: Show error
+          else refused (off-topic request, turn still used)
+            RS->>+DB: UPDATE ai_requests SET succeeded
+            DB-->>-RS: updated
+            RS-->>C: {status refused, reason, pageRewrite}
+            C-->>W: 200 refused + reason
+            W-->>U: Show the reason
+          else ok
+            RS->>+DB: UPDATE ai_requests SET succeeded, UPDATE story_pages SET ai_rewrite_text
+            DB-->>-RS: updated
+            RS-->>-C: {status ok, text (names restored), pageRewrite}
+            C-->>-W: 200 suggestion + turns left
+            deactivate R
+            W-->>-U: Show suggestion (Use it / Keep mine), saved only via PUT page
+          end
+        end
+      end
+    end
+  end
+
+  Note over U,AIS: 2. Buy a pack of 5 more turns (1 credit, valid until midnight VN, non-refundable)
+  U->>+W: Click "Mua thêm lượt"
+  W->>+R: POST /api/v1/stories/page-rewrite/packs
+  R->>+A: auth, authorize(parent)
+  A-->>-R: next() (req.user)
+  R->>+C: buyRewritePack(req, res)
+  C->>+RS: buyRewritePack(user)
+  RS->>+DB: BEGIN, SELECT wallets FOR UPDATE, loadRewriteQuota
+  DB-->>-RS: quota
+  alt turns still left today
+    RS-->>C: ApiError 409
+    C-->>W: 409 You still have turns today
+    W-->>U: Show message
+  else no turns left
+    RS->>+DB: INSERT ai_requests (page_rewrite_pack, succeeded, 1 credit)
+    DB-->>-RS: aiRequest
+    RS->>+CL: holdCredit(1), consumeCredit
+    CL->>+DB: UPDATE wallets, INSERT wallet_ledger (hold, consume)
+    DB-->>-CL: balance / not enough
+    alt not enough credit
+      CL-->>RS: ApiError 402
+      RS->>DB: ROLLBACK
+      RS-->>C: ApiError 402
+      C-->>W: 402 Not enough credit
+      W-->>U: Link to credit packs
+    else paid
+      CL-->>-RS: ok
+      RS->>+DB: SELECT wallet, loadRewriteQuota, COMMIT
+      DB-->>-RS: balance, quota
+      RS-->>-C: {pageRewrite, creditBalance}
+      C-->>-W: 201 pack bought
+      deactivate R
+      W-->>-U: Show 5 more turns
+    end
+  end

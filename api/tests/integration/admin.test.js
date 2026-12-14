@@ -1,7 +1,7 @@
 import { hasTestDb } from './_db.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { prisma, createParent, createUser, createChild, createCharacter, getSeededTopic, startServer } from './_fixtures.js';
+import { prisma, createParent, createUser, createChild, createCharacter, getSeededTopic, startServer, withTestLock, COUNTERS_LOCK } from './_fixtures.js';
 
 const skip = !hasTestDb;
 let api;
@@ -230,7 +230,8 @@ test('tai chinh: tong quan co doanh thu / hoa hong / lai lo; doi soat vi khop, s
   const rec = (await call(admin.token, 'GET', '/admin/finance/reconciliation')).body.data;
   assert.equal(rec.walletMismatches.filter((m) => m.userId === buyer.user.id).length, 0);
   assert.ok(rec.counterDrift.some((c) => c.listingId === listing.id && c.paidActual === 1));
-  const fix = await call(admin.token, 'POST', '/admin/finance/reconciliation/fix-counters');
+  // fix-counters dat lai bo dem moi listing -> doi market test 'ban chay' (bo dem gia) xong
+  const fix = await withTestLock(COUNTERS_LOCK, () => call(admin.token, 'POST', '/admin/finance/reconciliation/fix-counters'));
   assert.ok(fix.body.data.fixed >= 1);
   assert.equal((await prisma.listing.findUnique({ where: { id: listing.id } })).purchaseCount, 1);
 
