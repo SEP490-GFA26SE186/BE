@@ -33,7 +33,7 @@ if (Approve refund?) then (yes)
     :Money back only: the earlier purchase\nkeeps access and seller earning;
   else (yes)
     if (Seller already withdrew this earning?) then (yes)
-      :422: refund stays pending,\nadmin settles with the seller manually;
+      :Refund stays pending,\nadmin settles with the seller manually;
       end
     else (no)
       :Revoke entitlement, remove from bookshelves,\nreverse seller earning (earning_reversal);
