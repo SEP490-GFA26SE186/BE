@@ -1,7 +1,7 @@
 import { hasTestDb } from './_db.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { prisma, createParent, createUser, createChild, createCharacter, getSeededTopic, startServer } from './_fixtures.js';
+import { prisma, createParent, createUser, createChild, createCharacter, getSeededTopic, startServer, withTestLock, COUNTERS_LOCK } from './_fixtures.js';
 
 const skip = !hasTestDb;
 let api;
@@ -165,6 +165,42 @@ test('hoan tien truyen: phu huynh yeu cau trong han -> giu doanh thu (cron bo qu
   assert.deepEqual([after.status, after.refund.status], ['refunded', 'approved']);
 });
 
+test('hoan tien truyen: Admin tu choi phai ghi ly do -> nguoi mua giu quyen doc, doanh thu nguoi ban khong doi, khong gui lai duoc', { skip }, async () => {
+  const { seller, listing } = await publishedListing(19000);
+  const buyer = await withPlan('FREE');
+  const order = await buy(buyer, listingItem(listing, 19000));
+  const path = `/payments/order-items/${order.items[0].id}/refund`;
+  const other = await createParent();
+  assert.equal((await call(other.token, 'POST', path, { reason: 'Không phải đơn của tôi.' })).status, 404);
+  const { refund } = (await call(buyer.token, 'POST', path, { reason: 'Truyện không như mô tả.' })).body.data;
+  const decide = (token, body) => call(token, 'POST', `/admin/refunds/${refund.id}/decision`, body);
+  assert.equal((await decide(buyer.token, { approve: false, note: 'tự quyết' })).status, 403);
+  assert.equal((await decide(admin.token, { approve: false })).status, 422, 'thieu ly do');
+  assert.equal((await decide(admin.token, { approve: false, note: 'Bé đã đọc xong truyện.' })).status, 200);
+  const entitlement = await prisma.entitlement.findFirst({ where: { parentId: buyer.user.id, listingId: listing.id } });
+  assert.equal(entitlement.revokedAt, null);
+  assert.equal(Number((await prisma.wallet.findUnique({ where: { userId: seller.user.id } })).earningPendingVnd), 15200);
+  const row = (await call(buyer.token, 'GET', '/payments/orders')).body.data.orders.find((o) => o.id === order.id).items[0];
+  assert.equal(row.refund.status, 'rejected');
+  assert.equal((await call(buyer.token, 'POST', path, { reason: 'Gửi lại sau khi bị từ chối.' })).status, 409);
+});
+
+test('hoan tien truyen: doanh thu da mo khoa va nguoi ban da rut het -> duyet bi chan 422, khong thay doi gi', { skip }, async () => {
+  const { seller, listing } = await publishedListing(19000);
+  const buyer = await withPlan('FREE');
+  const order = await buy(buyer, listingItem(listing, 19000));
+  await earnings.releaseDueEarnings(prisma, new Date(Date.now() + 4 * 86_400_000), { userId: seller.user.id });
+  // Gia lap nguoi ban da rut: so du co the rut ve 0 (duong rut that: withdrawals.test.js).
+  await prisma.wallet.update({ where: { userId: seller.user.id }, data: { earningAvailableVnd: 0n } });
+  const { refund } = (await call(buyer.token, 'POST', `/payments/order-items/${order.items[0].id}/refund`, { reason: 'Truyện không như mô tả.' })).body.data;
+  const res = await call(admin.token, 'POST', `/admin/refunds/${refund.id}/decision`, { approve: true, bankTransactionRef: 'FT1' });
+  assert.equal(res.status, 422, JSON.stringify(res.body));
+  assert.match(res.body.message, /đã rút phần doanh thu/);
+  assert.equal((await prisma.refundRequest.findUnique({ where: { id: refund.id } })).status, 'pending');
+  assert.equal((await prisma.orderItem.findUnique({ where: { id: order.items[0].id } })).status, 'active');
+  assert.equal((await prisma.entitlement.findFirst({ where: { parentId: buyer.user.id, listingId: listing.id } })).revokedAt, null);
+});
+
 test('goi credit khong hoan tien: refundable false + yeu cau -> 422; credit va quyen Gia dinh giu nguyen', { skip }, async () => {
   const parent = await withPlan('FREE');
   const pack = await prisma.plan.findUnique({ where: { code: 'CREDIT_20' } });
@@ -194,7 +230,8 @@ test('tai chinh: tong quan co doanh thu / hoa hong / lai lo; doi soat vi khop, s
   const rec = (await call(admin.token, 'GET', '/admin/finance/reconciliation')).body.data;
   assert.equal(rec.walletMismatches.filter((m) => m.userId === buyer.user.id).length, 0);
   assert.ok(rec.counterDrift.some((c) => c.listingId === listing.id && c.paidActual === 1));
-  const fix = await call(admin.token, 'POST', '/admin/finance/reconciliation/fix-counters');
+  // fix-counters dat lai bo dem moi listing -> doi market test 'ban chay' (bo dem gia) xong
+  const fix = await withTestLock(COUNTERS_LOCK, () => call(admin.token, 'POST', '/admin/finance/reconciliation/fix-counters'));
   assert.ok(fix.body.data.fixed >= 1);
   assert.equal((await prisma.listing.findUnique({ where: { id: listing.id } })).purchaseCount, 1);
 

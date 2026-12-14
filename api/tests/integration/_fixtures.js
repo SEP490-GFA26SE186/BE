@@ -113,6 +113,22 @@ export const retireTopic = (topic) =>
   topic ? prisma.topic.update({ where: { id: topic.id }, data: { isActive: false } }) : undefined;
 
 /**
+ * Chay fn trong khi giu advisory lock cua Postgres theo `key` (khoa xact, giu den het callback).
+ * Cac file test chay song song trong process rieng: dung khoa nay khi mot test sua du lieu dung chung
+ * ma test khac dang doc (vd fix-counters dat lai bo dem moi listing trong luc market test xep hang).
+ */
+export const COUNTERS_LOCK = 4_900_001;
+export function withTestLock(key, fn) {
+  return prisma.$transaction(
+    async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${key}::bigint)`;
+      return fn();
+    },
+    { maxWait: 60_000, timeout: 120_000 },
+  );
+}
+
+/**
  * Chay app tren cong ngau nhien. Tra ve { request(method, path, { token, body }), close() }.
  * `request` tra ve { status, body } (body da parse JSON neu co).
  */

@@ -1,7 +1,7 @@
 import { hasTestDb } from './_db.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { prisma, createParent, createUser, createChild, createCharacter, getSeededTopic, startServer } from './_fixtures.js';
+import { prisma, createParent, createUser, createChild, createCharacter, getSeededTopic, startServer, withTestLock, COUNTERS_LOCK } from './_fixtures.js';
 
 const skip = !hasTestDb;
 let api;
@@ -278,7 +278,9 @@ test('mua lai truyen da co quyen doc -> 409, khong tao don moi', { skip }, async
   assert.equal(await prisma.order.count({ where: { buyerId: buyer.user.id } }), orders);
 });
 
-test('ban chay: xep theo luot mua (tra tien + mien phi), roi diem danh gia, roi so danh gia; seller profile cung thu tu', { skip }, async () => {
+test('ban chay: xep theo luot mua (tra tien + mien phi), roi diem danh gia, roi so danh gia; seller profile cung thu tu', { skip }, () =>
+  // bo dem gia (khong co don that) -> giu khoa de admin fix-counters o file khac khong dat lai giua chung
+  withTestLock(COUNTERS_LOCK, async () => {
   const tag = `Xếp hạng ${Date.now()}`;
   const make = async (name, data) => {
     const { listing, seller } = await publishedListing(0);
@@ -298,4 +300,4 @@ test('ban chay: xep theo luot mua (tra tien + mien phi), roi diem danh gia, roi 
 
   const page2 = await call(buyer.token, 'GET', `/market/listings?search=${encodeURIComponent(tag)}&limit=2&page=2`);
   assert.deepEqual(page2.body.data.items.map((i) => i.id), [rated.id, unrated.id], 'mac dinh best_selling, phan trang sau khi xep');
-});
+  }));

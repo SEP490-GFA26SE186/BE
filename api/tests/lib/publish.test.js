@@ -22,6 +22,8 @@ test('resolveAliases: trung ten (khong phan biet hoa thuong), token la, khong co
 test('reviewProgress: chi duyet khi xem du trang', () => {
   assert.deepEqual(reviewProgress(['a', 'b'], ['a']), { pagesTotal: 2, pagesViewed: 1, canApprove: false });
   assert.equal(reviewProgress(['a'], ['a', 'x']).canApprove, true);
+  // id da xem khong thuoc truyen nay -> khong tinh, chua duoc duyet
+  assert.deepEqual(reviewProgress(['a', 'b'], ['x', 'y']), { pagesTotal: 2, pagesViewed: 0, canApprove: false });
 });
 
 test('validPriceVnd: 0 (mien phi) hoac 5.000-500.000, boi 1.000, so nguyen', () => {
