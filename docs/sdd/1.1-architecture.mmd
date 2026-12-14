@@ -5,13 +5,13 @@ title: Architecture Diagram - StoryWeaver AI
 flowchart LR
   subgraph CLIENT["Client side / Front-end"]
     direction TB
-    WEB["Web App<br/>React 19 · Vite · Tailwind CSS<br/>hosted on Cloudflare Pages"]
+    WEB["Web App<br/>React 19 · Vite · Tailwind CSS<br/>hosted on Cloudflare Pages (auto-deploy from GitHub)"]
     MOB["Mobile App<br/>Expo · React Native"]
   end
   GATE["Cloudflare Tunnel<br/>HTTPS entry point"]
-  subgraph SERVER["Server side / Back-end (Docker Compose on Google Cloud VM)"]
+  subgraph SERVER["Server side / Back-end (Docker Compose on Google Cloud VM,<br/>deployed by GitHub Actions over SSH)"]
     direction TB
-    API["API Server - Node.js 22 · Express 5<br/>REST API /api/v1 · JWT · modular monolith"]
+    API["API Server - Node.js 22 · Express 5<br/>REST API /api/v1 · JWT · modular monolith<br/>AI generation through a job queue;<br/>story analysis and page rewrite call the AI service synchronously"]
     subgraph MODS["Core modules"]
       direction LR
       M1[Authentication]
@@ -21,14 +21,15 @@ flowchart LR
       M5[Kid Reading & EQ]
       M6[Pedagogy Library]
       M7[Story Selling]
-      M8[Subscription & Payment]
+      M8[Credit Packs & Payment]
       M9[Moderation]
       M10[Administration]
     end
-    WK["Background Worker<br/>Node.js · BullMQ, cron"]
+    WK["Background Worker<br/>Node.js · BullMQ<br/>AI jobs; cron: expire unpaid orders,<br/>release earnings, random audits"]
     AIS["AI Service<br/>Python · FastAPI, VieNeu-TTS"]
     API --- MODS
     WK -->|internal HTTP| AIS
+    API -->|sync: analyze, rewrite page| AIS
   end
   subgraph STORE["DB storage"]
     direction TB
@@ -37,7 +38,7 @@ flowchart LR
   end
   subgraph THIRD["3rd-party services"]
     direction LR
-    PAY[payOS - payment gateway]
+    PAY[payOS - credit packs and stories]
     MAIL[Brevo - email]
     CLD[Cloudinary - media storage]
     LLM[Claude - story writing]

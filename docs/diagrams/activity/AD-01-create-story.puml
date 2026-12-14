@@ -23,10 +23,10 @@ if (Child profile and characters exist?) then (no)
   :Create child profile and family characters;
 else (yes)
 endif
-:Choose an entry;
+:Choose an entry (step-by-step form);
 switch (Entry?)
 case (Family story)
-  :Tell the family story,\nchoose characters and length;
+  :Family story: tell it,\npick up to 5 characters, length, voice;
   |System|
   :Replace real names with {NVx} tokens,\ncheck blocked keywords and daily limit (30);
   |AI Service|
@@ -34,23 +34,23 @@ case (Family story)
   |Parent|
   :Confirm summary and sub-skills\n(change skills or "story only, no scoring");
 case (Model story)
-  :Choose a model story (topic),\ncharacters and length;
+  :Model story: pick topic,\nup to 5 characters, length, voice;
 case (Handwritten)
-  :Choose "write it myself";
+  :Choose "write it myself"\n(up to 5 characters, voice);
 endswitch
 |System|
-:Create draft story and page layout\n(short 6p, medium 8p, long 10p, custom 4-20p),\nfill scored slots with published template versions;
+:Check max 5 characters (422), create draft\nand page layout (short 6p, medium 8p, long 10p, custom 4-20p),\nfill scored slots with published template versions;
 if (Handwritten story?) then (no)
   |Parent|
-  :Click "Write for me";
+  :Click "Create & let AI write";
   |System|
   while (Enough credit?\nshort 1 / medium 2 / long 3) is (no: paywall)
     |Parent|
-    :Buy or upgrade a plan (AD-03);
+    :Buy a credit pack (AD-03);
     |payOS|
     :VietQR payment + signed webhook;
     |System|
-    :Start new plan period, grant credits;
+    :Add the pack credits (never expire);
   endwhile (yes)
   :Hold credit, status = generating,\nenqueue story_text job;
   |AI Service|
@@ -81,12 +81,12 @@ else (yes)
 endif
 |Parent|
 repeat
-  :Edit page text (AI checkpoints read-only),\npick cover scene, click "Finish review";
+  :Edit page text (AI story: no renaming,\noptional AI page rewrite; checkpoints read-only),\npick cover scene, click "Finish review";
   |System|
-repeat while (Pages and checkpoints complete,\nno blocked keywords?) is (no: list of gaps) not (yes)
+repeat while (Pages complete, no blocked keywords,\nmain character mentioned?) is (no: list of gaps) not (yes)
 :Set reviewed_at;
 if (Narration on? (use_tts)) then (yes)
-  :Queue narration clips;
+  :Queue narration clips in the story voice;
   |AI Service|
   :Text-to-speech for each segment (0 credit);
   |System|

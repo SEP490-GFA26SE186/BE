@@ -1,41 +1,92 @@
-%%{init: {"theme": "neutral", "themeVariables": {"fontFamily": "Arial"}}}%%
+---
+title: Package Diagram - StoryWeaver AI Backend
+---
+%%{init: {"theme": "neutral", "themeVariables": {"fontFamily": "Courier New"}}}%%
 flowchart TB
-  subgraph api [api/src]
-    direction TB
-    routes[routes/v1<br/>router index]
-    mw[middlewares<br/>auth, kidAuth, validate, error]
-    subgraph modules [modules]
-      direction LR
-      m1[auth · children · characters]
-      m2[stories · bookshelf · kid]
-      m3[topics · sub-skills · question-templates<br/>checkpoint-review · pedagogy-settings<br/>content-library: UI audio · keywords · eq-skills]
-      m4[publishing · market · reviews · monitoring]
-      m5[plans · billing · refunds · wallets · admin]
+  subgraph BE["StoryWeaverAI.Backend"]
+    direction LR
+    subgraph API["StoryWeaverAI.Api (api/)"]
+      direction TB
+      subgraph PRES["Api.Presentation"]
+        p1[routes/v1]
+        p2[middlewares]
+        p3["docs (Swagger)"]
+        p4["*.routes"]
+        p5["*.controller"]
+        p6["*.validation"]
+      end
+      subgraph WK["Api.Workers"]
+        w1["worker.js (entry + cron)"]
+        w2[workers/ai.processor]
+        w3[workers/narration.processor]
+      end
+      subgraph SVC["Api.Service"]
+        s1["*.service"]
+        s2["*.store"]
+        s3["lib (helpers)"]
+      end
+      subgraph INF["Api.Infrastructure"]
+        i1[queues]
+        i2[clients]
+        i3[services/email]
+      end
+      subgraph DATA["Api.Data"]
+        d1[prisma/schema.prisma]
+        d2[prisma/migrations]
+        d3["prisma/seed*"]
+        d4["config/prisma (PrismaClient)"]
+      end
+      subgraph CORE["Api.Core"]
+        c1["config (env)"]
+        c2["utils (ApiError, ApiResponse)"]
+        c3[utils/secretBox]
+      end
     end
-    lib[modules/*/lib<br/>pure business rules]
-    clients[clients<br/>aiClient, payos, assetUrl]
-    queues[queues<br/>ai.queue, narration.queue]
-    workers[workers<br/>ai.processor, narration.processor]
-    worker[worker.js<br/>workers + cron]
-    utils[utils / config / docs swagger]
-    prisma[prisma<br/>schema, migrations, seed]
+    subgraph AI["StoryWeaverAI.AI (ai/app)"]
+      direction TB
+      subgraph AAPI["AI.Api"]
+        a1["main.py (FastAPI app)"]
+        a2["api/v1 (story, tts, images)"]
+        a3[api/health]
+        a4["deps (internal token, DI)"]
+      end
+      subgraph ACORE["AI.Core"]
+        k1["core/story, analyze, rewrite"]
+        k2[core/prompt]
+        k3[core/validator]
+        k4[core/guards]
+        k5["prompts/*.md"]
+        k6[content_rules.yaml]
+      end
+      subgraph APROV["AI.Providers"]
+        v1["llm (claude, claude_code, gemini, mock)"]
+        v2["tts (vieneu, mock)"]
+        v3["image (cloudflare, mock)"]
+      end
+      subgraph ASTORE["AI.Storage"]
+        t1[cloudinary]
+        t2["local (dev fallback)"]
+      end
+      subgraph ACOM["AI.Common"]
+        m1[schemas]
+        m2[config]
+        m3[errors]
+      end
+    end
   end
-  subgraph ai [ai/app]
-    aapi[api/v1<br/>story, tts, images]
-    acore[core<br/>validation, content rules]
-    aprov[providers<br/>llm: claude, gemini, mock<br/>tts: vieneu, mock<br/>image: cloudflare, mock]
-    astore[storage<br/>cloudinary]
-    aprompt[prompts]
-  end
-  routes --> mw --> modules
-  modules --> lib
-  modules --> clients
-  modules --> queues
-  modules --> prisma
-  worker --> workers
-  workers --> modules
-  workers --> clients
-  clients -->|HTTP| aapi
-  aapi --> acore --> aprov
-  aapi --> astore
-  acore --> aprompt
+  PRES -.-> SVC
+  WK -.-> SVC
+  WK -.-> INF
+  SVC -.-> INF
+  SVC -.-> DATA
+  SVC -.-> CORE
+  INF -.-> CORE
+  DATA -.-> CORE
+  INF -. "«REST»" .-> AAPI
+  AAPI -.-> ACORE
+  AAPI -.-> APROV
+  AAPI -.-> ASTORE
+  ACORE -.-> APROV
+  ACORE -.-> ACOM
+  APROV -.-> ACOM
+  ASTORE -.-> ACOM
