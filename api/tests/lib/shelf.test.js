@@ -20,8 +20,8 @@ test('readingProgress: chua doc / dang doc / doc xong', () => {
   // khong co trang hien tai (vua mo) -> 0%
   assert.equal(readingProgress({ status: 'in_progress', currentPageOrder: null, lastActivityAt: at(9) }, 8).progressPercentage, 0);
   // truyen khong co trang (du lieu hong) -> 0%, khong chia cho 0
-  assert.deepEqual(readingProgress({ status: 'in_progress', currentPageOrder: 3, lastActivityAt: at(9) }, 0), {
-    isCompleted: false, currentPageOrder: 3, progressPercentage: 0, lastActivityAt: at(9),
+  assert.deepEqual(readingProgress({ status: 'in_progress', currentPageOrder: 3, lastActivityAt: at(13) }, 0), {
+    isCompleted: false, currentPageOrder: 3, progressPercentage: 0, lastActivityAt: at(13),
   });
 });
 
