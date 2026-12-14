@@ -26,8 +26,8 @@ sequenceDiagram
   Note over U,DB: 1. Apply to become a seller
   U->>+W: Fill seller profile (display name, bio, expertise)
   W->>+R: POST /api/v1/sellers/apply
-  R->>+A: auth, authorize(parent)
-  A-->>-R: next() (req.user)
+  R->>+A: auth, authorize(parent), requireVerifiedEmail
+  A-->>-R: next() (req.user, 403 if email not verified)
   R->>+V: validate(PublishingValidation.applySeller)
   alt invalid body
     V-->>W: 400 Validation failed (errors)
@@ -93,19 +93,19 @@ sequenceDiagram
   end
 
   Note over U,DB: 3. Publish a story (new listing or new version of a live listing)
-  U->>+W: Pick a finished story, set title, price, character aliases
+  U->>+W: Pick a finished story, set title, price, optional new character names
   alt new listing
     W->>+R: POST /api/v1/listings {storyId, title, priceVnd, aliases}
-    R->>+A: auth, authorize(parent)
-    A-->>-R: next() (req.user)
+    R->>+A: auth, authorize(parent), requireVerifiedEmail
+    A-->>-R: next() (req.user, 403 if email not verified)
     R->>+V: validate(PublishingValidation.createListing)
     V-->>-R: next() (400 if invalid)
     R->>+C: createListing(req, res)
     C->>+PS: createListing(user, body)
   else new version of a published listing
     W->>+R: POST /api/v1/listings/:listingId/versions {title, priceVnd, aliases}
-    R->>+A: auth, authorize(parent)
-    A-->>-R: next() (req.user)
+    R->>+A: auth, authorize(parent), requireVerifiedEmail
+    A-->>-R: next() (req.user, 403 if email not verified)
     R->>+V: validate(PublishingValidation.createVersion)
     V-->>-R: next() (400 if invalid)
     R->>+C: createListingVersion(req, res)
@@ -130,14 +130,16 @@ sequenceDiagram
   else ok
     PS->>+DB: SELECT private story with pages, checkpoints, characters
     DB-->>-PS: story
-    PS->>+PR: findReviewGaps, aliasErrors, leftoverNameErrors
-    PR-->>-PS: errors / none
-    alt story not reviewed / has gaps / real family name left
+    PS->>+PR: findReviewGaps, resolveAliases (empty alias keeps the original name)
+    PR-->>-PS: final names / errors
+    PS->>+DB: SELECT blocked keywords (title, description, names)
+    DB-->>-PS: keywords
+    alt story not reviewed / has gaps / duplicate or too long name / blocked keyword
       PS-->>C: ApiError 422 (details)
-      C-->>W: 422 Remove personal info / finish the story
+      C-->>W: 422 Finish the story / fix the names
       W-->>U: Show what to fix
     else ok
-      PS->>+DB: BEGIN, copy story as kind published (aliases, scenes, pages, checkpoints, options)
+      PS->>+DB: BEGIN, copy story as kind published (final names as alias_name, voice, scenes, pages, checkpoints, options)
       DB-->>-PS: published copy
       PS->>+DB: INSERT listings (submitted, priceVnd, previousListingId), INSERT moderation_reviews (submission)
       DB-->>-PS: listing

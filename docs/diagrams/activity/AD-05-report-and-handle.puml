@@ -20,9 +20,9 @@ skinparam SwimlaneTitleFontStyle bold
 start
 if (How does the review start?) then (parent reports)
   |Buyer|
-  :Report a published listing\n(category, optional page);
+  :Report a published listing\nfrom its page or the bookshelf card menu\n(category incl. plagiarism, optional page);
   |System|
-  if (>= 3 distinct reporters\nin 24 h?) then (yes)
+  if (>= 3 distinct buyers reported\nin 24 h? (only buyers count)) then (yes)
     :Auto-suspend listing,\nopen follow-up review;
   else (no)
     |Specialist|

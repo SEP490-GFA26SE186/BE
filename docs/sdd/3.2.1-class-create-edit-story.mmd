@@ -15,6 +15,9 @@ classDiagram
     +PUT|DELETE /stories/:id/pages/:pageId [auth]
     +POST /stories/:id/checkpoints [auth]
     +PUT|DELETE /stories/:id/checkpoints/:cpId [auth]
+    +POST /stories/:id/pages/:pageId/rewrite [auth, authorize parent]
+    +GET /stories/page-rewrite/quota [auth, authorize parent]
+    +POST /stories/page-rewrite/packs [auth, authorize parent]
   }
   class StoriesController {
     <<controller>>
@@ -31,6 +34,9 @@ classDiagram
     +createCheckpoint(req, res) void
     +updateCheckpoint(req, res) void
     +deleteCheckpoint(req, res) void
+    +rewritePage(req, res) void
+    +getRewriteQuota(req, res) void
+    +buyRewritePack(req, res) void
   }
   class StoriesAnalysisService {
     <<service>>
@@ -56,6 +62,24 @@ classDiagram
     +addCheckpoint(user, storyId, body) Object
     +updateCheckpoint(user, storyId, checkpointId, body) Object
     +deleteCheckpoint(user, storyId, checkpointId) Object
+    -assertNoRename(page, newText, nameMap) void
+  }
+  class StoriesRewriteService {
+    <<service>>
+    +rewritePage(user, storyId, pageId, body) Object
+    +loadRewriteQuota(db, userId, now) Object
+    +buyRewritePack(user) Object
+  }
+  class RenameGuard {
+    <<utility>>
+    +findRenamedCharacters(oldText, newText) Object[]
+    +tokenAppears(texts, token) boolean
+    +wordSimilarity(base, text) float
+  }
+  class Drift {
+    <<utility>>
+    +DRIFT_THRESHOLD = 0.5
+    +pageDrift(page, beforeCheckpoint) boolean
   }
   class StoryRules {
     <<utility>>
@@ -76,6 +100,7 @@ classDiagram
   class AiService {
     <<external>>
     +POST /v1/story/analyze
+    +POST /v1/story/rewrite-page
   }
   class Story {
     <<entity>>
@@ -91,6 +116,7 @@ classDiagram
     -String seedEvent
     -boolean useAiImage
     -boolean useTts
+    -String voice
     -DateTime deletedAt
   }
   class StoryPage {
@@ -99,6 +125,8 @@ classDiagram
     -UUID storyId
     -int pageOrder
     -String contentText
+    -String aiOriginalText
+    -String aiRewriteText
     -ContentOrigin origin
   }
   class StoryCheckpoint {
@@ -135,6 +163,7 @@ classDiagram
   StoriesController ..> StoriesAnalysisService : analyze family story
   StoriesController ..> StoriesService : create / update story
   StoriesController ..> StoriesEditorService : edit pages / checkpoints
+  StoriesController ..> StoriesRewriteService : ask AI to rewrite a page
   StoriesAnalysisService ..> StoryRules : tokenizes names / signs token
   StoriesAnalysisService ..> AiClient : calls synchronously
   AiClient ..> AiService : HTTP request
@@ -142,6 +171,11 @@ classDiagram
   StoriesService ..> Story : creates skeleton
   StoriesEditorService ..> StoryPage : edits
   StoriesEditorService ..> StoryCheckpoint : edits
+  StoriesEditorService ..> RenameGuard : AI story - blocks renames (422)
+  StoriesRewriteService ..> RenameGuard : checks AI suggestion
+  StoriesRewriteService ..> AiClient : calls synchronously
+  StoriesRewriteService ..> StoryPage : stores aiRewriteText
+  Drift ..> RenameGuard : wordSimilarity
   Story "1" *-- "1..*" StoryPage : pages
   Story "1" *-- "0..*" StoryCheckpoint : checkpoints
   StoryCheckpoint "1" *-- "0..*" CheckpointOption : options

@@ -19,6 +19,7 @@ sequenceDiagram
   participant ES as :StoriesEditorService
   participant S as :StoriesService
   participant SR as :StoryRules
+  participant RG as :RenameGuard
   participant DB as Database
 
   Note over U,DB: Same pattern for PUT /stories/:id/checkpoints/:cpId (AI story checkpoints are locked: 422)
@@ -43,6 +44,17 @@ sequenceDiagram
     else ok
       ES->>+S: tokenizeOrReject(text)
       S-->>-ES: tokenized text (leftover real name -> 422)
+      opt AI-written story (length is not custom)
+        ES->>+RG: findRenamedCharacters(page.contentText, text)
+        RG-->>-ES: renamed [{token, replacement}] / []
+        alt a character is renamed or swapped
+          ES->>+DB: ROLLBACK
+          DB-->>-ES: rolled back
+          ES-->>C: ApiError 422
+          C-->>W: 422 AI story cannot rename characters
+          W-->>U: Show error (keep the old name or say "bé", "con")
+        end
+      end
       ES->>+DB: UPDATE story_pages SET contentText, origin ai_edited, clear audio
       DB-->>-ES: page
       ES->>+S: assertNoBlockedKeywords(storyId, page)

@@ -21,7 +21,7 @@ sequenceDiagram
   participant DB as Database
 
   Note over P,DB: 1. Parent requests a refund
-  P->>+W: Open My orders
+  P->>+W: Open Orders page (Đơn mua & hoàn tiền) or bookshelf card menu "⋯" > Request refund
   W->>+C: GET /api/v1/payments/orders
   C->>+AM: auth, authorize(parent)
   AM-->>-C: next() (req.user)
@@ -31,7 +31,7 @@ sequenceDiagram
   S-->>-C: items with refundable flag + deadline
   C-->>-W: 200 orders
   W-->>-P: Show orders
-  P->>+W: Request refund with reason
+  P->>+W: Request refund for a story item with reason
   W->>+C: POST /api/v1/payments/order-items/:itemId/refund {reason}
   C->>+AM: auth, authorize(parent)
   AM-->>-C: next() (req.user)
