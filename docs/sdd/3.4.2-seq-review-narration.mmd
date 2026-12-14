@@ -27,7 +27,7 @@ sequenceDiagram
   participant CD as Cloudinary
 
   Note over U,CD: 1. Review (mark story as finished)
-  U->>+W: Click Finish story
+  U->>+W: Click Finish story (confirm first if a page before a checkpoint drifted from the AI text)
   W->>+R: POST /api/v1/stories/:id/review
   R->>+A: auth(req)
   A-->>-R: next() (req.user)
@@ -52,17 +52,25 @@ sequenceDiagram
     else no gaps
       ES->>+DB: SELECT blocked keywords
       DB-->>-ES: keywords
+      ES->>+DB: AI story: SELECT main story_character token
+      DB-->>-ES: main token
+      ES->>+ES: tokenAppears(pages, mainToken)
+      deactivate ES
       alt blocked keyword in story
         ES-->>C: ApiError 422
         C-->>W: 422 Unsuitable words
+        W-->>U: Show error
+      else AI story never mentions the main character
+        ES-->>C: ApiError 422
+        C-->>W: 422 Mention the main character at least once
         W-->>U: Show error
       else ok
         ES->>+DB: UPDATE stories SET reviewedAt, status
         DB-->>-ES: updated
         ES->>+NS: prepareNarration(tx, storyId)
         opt story.useTts
-          NS->>+NST: queueNarration(tx, storyId, voice)
-          NST->>+DB: SELECT tts.voice, existing narration_clips
+          NS->>+NST: queueNarration(tx, storyId, loadVoice(story.voice))
+          NST->>+DB: SELECT tts.voices preset (story voice or default), existing narration_clips
           DB-->>-NST: voice, clips
           NST->>+NST: split into segments, fingerprint = hash(text + voice)
           deactivate NST
@@ -161,4 +169,38 @@ sequenceDiagram
       deactivate R
       W-->>-U: Show narration progress
     end
+  end
+
+  Note over U,CD: 4. Change the story's narration voice
+  U->>+W: Pick a voice (3 regions x male / female), Save
+  W->>+R: PUT /api/v1/stories/:id/voice {voice}
+  R->>+A: auth, authorize(parent)
+  A-->>-R: next() (req.user)
+  R->>+V: validate(StoriesValidation.setVoice)
+  V-->>-R: next() (400 if unknown voice code)
+  R->>+C: setVoice(req, res)
+  C->>+NS: setVoice(user, storyId, voice)
+  NS->>+DB: BEGIN, SELECT stories FOR UPDATE, pending narration_clips
+  DB-->>-NS: story, pending
+  alt narration still in progress
+    NS-->>C: ApiError 409
+    C-->>W: 409 Wait until narration finishes
+    W-->>U: Show error
+  else ok
+    NS->>+DB: UPDATE stories SET voice
+    DB-->>-NS: updated
+    opt story already finished (reviewedAt set)
+      NS->>+NST: queueNarration (whole story with the new voice)
+      NST->>+DB: UPDATE narration_clips SET queued, round + 1
+      DB-->>-NST: clips
+      NST-->>-NS: clip jobs
+    end
+    NS->>+DB: COMMIT
+    DB-->>-NS: committed
+    NS->>+Q: enqueueNarration(jobs) (error -> clips failed, retry later)
+    Q-->>-NS: queued / error
+    NS-->>-C: story detail
+    C-->>-W: 200 story with new voice
+    deactivate R
+    W-->>-U: Show narration progress
   end

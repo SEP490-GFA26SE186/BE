@@ -18,7 +18,7 @@ skinparam SwimlaneTitleFontStyle bold
 start
 if (How is the refund opened?) then (buyer requests)
   |Buyer|
-  :Request refund for a paid story\n(within 3 days, once per item;\ncredit packs are not refundable);
+  :From the Orders page or the bookshelf card menu:\nrequest refund for a paid story\n(within 3 days, once per item;\ncredit packs are not refundable);
 else (duplicate purchase)
   |System|
   :Duplicate purchase detected:\nopen refund request automatically;

@@ -14,6 +14,7 @@ sequenceDiagram
   participant W as Web App
   participant R as :BillingRoutes
   participant A as :AuthMiddleware
+  participant E as :VerifiedEmailMiddleware
   participant V as :ValidateMiddleware
   participant C as :BillingController
   participant BS as :BillingService
@@ -29,6 +30,8 @@ sequenceDiagram
   W->>+R: POST /api/v1/payments/plans/checkout {planId}
   R->>+A: auth, authorize(parent)
   A-->>-R: next() (req.user)
+  R->>+E: requireVerifiedEmail(req)
+  E-->>-R: next() (403 Verify your email first, if not verified)
   R->>+V: validate(BillingValidation.checkoutPlan)
   alt invalid body
     V-->>W: 400 Validation failed (errors)
@@ -160,7 +163,7 @@ sequenceDiagram
   end
   deactivate ST
 
-  Note over U,PO: 4. Billing cycle (worker every 15 minutes)
+  Note over U,PO: 4. Expire unpaid orders (worker cron every 15 minutes, no credit grants)
   BW->>+ST: runBillingCycle(now)
   ST->>+DB: UPDATE orders SET expired where pending and past expiresAt
   DB-->>-ST: count

@@ -19,10 +19,12 @@ sequenceDiagram
   participant S as :MonitoringService
   participant R as :MonitoringRules
   participant PC as :PublishingController
+  participant SS as :Stories AI services
+  participant AV as :AiViolationsStore
   participant DB as Database
 
   Note over P,DB: 1. Parent reports a listing
-  P->>+W: Report a listing (category, page)
+  P->>+W: Report from the listing page or the bookshelf card menu (category incl. plagiarism, page)
   W->>+C: POST /api/v1/market/listings/:listingId/reports {category, description, pageId}
   C->>+A: auth, authorize(parent)
   A-->>-C: next() (req.user)
@@ -42,9 +44,9 @@ sequenceDiagram
     else ok
       S->>+DB: INSERT content_reports (open)
       DB-->>-S: report
-      S->>+DB: SELECT open reports of this listing in the last 24 h
-      DB-->>-S: reporter ids
-      S->>+R: reachesThreshold(reporters, moderation.report_threshold)
+      S->>+DB: SELECT open reports of this listing in the last 24 h, entitlements of those reporters
+      DB-->>-S: reporter ids who bought the story
+      S->>+R: reachesThreshold(buyers, moderation.report_threshold)
       R-->>-S: true / false
       opt threshold reached
         S->>+DB: UPDATE listings SET suspended, INSERT moderation_reviews (report_followup)
@@ -74,3 +76,32 @@ sequenceDiagram
   end
   PC-->>-W: 200 decision saved
   W-->>-M: Back to queue
+
+  Note over P,DB: 3. AI violation auto-lock (analyze, write story, scene images, rewrite page)
+  P->>+W: Send text to an AI feature
+  W->>+SS: POST AI request (e.g. /stories/:id/pages/:pageId/rewrite)
+  SS->>+DB: SELECT users.ai_blocked_until
+  DB-->>-SS: aiBlockedUntil
+  alt AI use locked
+    SS-->>W: 403 AI use is temporarily locked
+    W-->>P: Show error (manual editing still allowed)
+  else blocked keyword found, or AI service blocks the request
+    SS->>+AV: recordAiViolation(tx, {userId, source keyword / ai_blocked, requestType})
+    AV->>+DB: SELECT users FOR UPDATE, INSERT ai_violations, COUNT in moderation window (24 h)
+    DB-->>-AV: count
+    opt count reaches moderation limit (5) and not locked yet
+      AV->>+DB: UPDATE users SET ai_blocked_until = now + 1 day, ai_violations_reset_at, INSERT admin_audit_logs (ai.auto_block)
+      DB-->>-AV: updated
+    end
+    AV-->>-SS: {count, remaining, blockedUntil}
+    SS-->>-W: 422 Unsuitable content + violations left / locked until
+    W-->>-P: Show warning
+  end
+  M->>+W: Open AI flags
+  W->>+C: GET /api/v1/moderation/ai-flags, POST /moderation/ai-flags/:userId/block {days, reason}
+  C->>+S: listAiFlags / setAiBlock (days 0 = unlock)
+  S->>+DB: SELECT ai_violations by user / UPDATE users SET ai_blocked_until
+  DB-->>-S: rows
+  S-->>-C: flags / done
+  C-->>-W: 200
+  W-->>-M: Show users and lock state

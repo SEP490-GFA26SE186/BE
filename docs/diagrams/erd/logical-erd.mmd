@@ -48,6 +48,7 @@ erDiagram
     boolean scored
     boolean use_ai_image
     boolean use_tts
+    varchar voice
     story_status status
     timestamptz reviewed_at
     timestamptz created_at
@@ -68,6 +69,7 @@ erDiagram
     boolean is_active
     timestamptz ai_blocked_until
     timestamptz family_unlocked_at
+    timestamptz ai_violations_reset_at
     timestamptz created_at
     timestamptz updated_at
     timestamptz deleted_at
@@ -157,6 +159,7 @@ erDiagram
     uuid scene_id FK
     text content_text
     text ai_original_text
+    text ai_rewrite_text
     content_origin origin
     varchar audio_key
     generation_status audio_status
@@ -422,6 +425,15 @@ erDiagram
     timestamptz created_at
     timestamptz finished_at
   }
+  ai_violations {
+    uuid id PK
+    uuid user_id FK
+    ai_violation_source source
+    ai_request_type request_type
+    uuid ai_request_id FK
+    varchar keyword
+    timestamptz created_at
+  }
   story_characters {
     uuid story_id PK, FK
     varchar token PK
@@ -606,6 +618,8 @@ erDiagram
   story_scenes |o--o{ ai_requests : ""
   stories |o--o{ ai_requests : ""
   users ||--o{ ai_requests : ""
+  users ||--o{ ai_violations : ""
+  ai_requests |o--o| ai_violations : ""
   characters |o--o{ story_characters : ""
   stories ||--o{ story_characters : ""
   child_profiles ||--o{ bookshelf_items : ""
