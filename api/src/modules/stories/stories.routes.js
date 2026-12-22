@@ -13,6 +13,8 @@ router.use(auth);
 router.get('/ai-pricing', storiesController.getAiPricing);
 // Danh sach giong doc (3 mien x nam/nu) kem doan nghe thu.
 router.get('/voices', storiesController.getVoices);
+// Kiem tu khoa chan truoc khi sang buoc sau cua wizard tao truyen: khong goi AI, khong tinh vi pham.
+router.post('/check-text', authorize('parent'), validate(storiesValidation.checkText), storiesController.checkText);
 // Phan tich loi ke "Ke chuyen nha minh" (spec family-story §5.1) — chi phu huynh.
 router.post('/analyze', authorize('parent'), validate(storiesValidation.analyzeStory), storiesController.analyzeStory);
 // Nho AI sua trang: so luot con lai hom nay + mua goi luot (spec page-rewrite §4.3, §4.4) — chi phu huynh.

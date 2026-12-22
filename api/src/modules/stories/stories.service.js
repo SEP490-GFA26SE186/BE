@@ -151,6 +151,10 @@ export async function assertTextsAllowed(db, targets) {
   if (errors.length) throw new ApiError(StatusCodes.UNPROCESSABLE_ENTITY, 'Có từ không phù hợp cho bé. Hãy diễn đạt khác.', errors);
 }
 
+/** Kiem som loi ke / ten truyen, cung luat voi createStory. Chua gui AI nen khong ghi vi pham. */
+const checkText = ({ situation, title }) =>
+  assertTextsAllowed(prisma, [{ path: 'situation', text: situation }, { path: 'title', text: title }]);
+
 export const getDetail = async (db, storyId) => {
   const [story, voiceConfig, keywords] = await Promise.all([
     db.story.findUniqueOrThrow({ where: { id: storyId }, include: STORY_DETAIL_INCLUDE }),
@@ -561,6 +565,7 @@ const setCover = async (user, storyId, sceneId) => {
 
 export default {
   createStory,
+  checkText,
   getStories,
   getStoryById,
   updateStory,
