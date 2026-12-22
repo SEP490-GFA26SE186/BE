@@ -90,6 +90,20 @@ test('qua HTTP: 422 kem details.aiViolation cho Web', { skip }, async () => {
   assert.deepEqual(res.body.details.aiViolation, { count: 1, limit: 5, remaining: 4, windowHours: 24, blockDays: 1, blockedUntil: null });
 });
 
+test('POST /stories/check-text: tu khoa chan -> 422 kem path, khong ghi vi pham; chu sach -> 200; thieu truong -> 400', { skip }, async () => {
+  const p = await parent();
+  const check = (body) => api.request('POST', '/stories/check-text', { token: p.token, body });
+  for (const path of ['situation', 'title']) {
+    const res = await check({ [path]: `Bin thấy ${keyword} ở nhà` });
+    assert.equal(res.status, 422, JSON.stringify(res.body));
+    assert.equal(res.body.errors[0].path, path);
+    assert.ok(res.body.errors[0].message.includes(keyword));
+  }
+  assert.equal((await violationsOf(p.user.id)).length, 0);
+  assert.equal((await check({ situation: 'Bin xếp lego với mẹ.', title: 'Tháp lego' })).status, 200);
+  assert.equal((await check({})).status, 400);
+});
+
 test('vi pham ngoai 24 gio khong tinh; Specialist mo khoa som -> dem lai tu dau', { skip }, async () => {
   const p = await parent();
   const t0 = new Date();

@@ -13,6 +13,11 @@ const createStory = catchAsync(async (req, res) => {
   return ApiResponse.created(res, { message: 'Tạo truyện thành công', data: { story } });
 });
 
+const checkText = catchAsync(async (req, res) => {
+  await storiesService.checkText(req.body);
+  return ApiResponse.success(res, { data: { ok: true } });
+});
+
 const analyzeStory = catchAsync(async (req, res) => {
   const data = await analysisService.analyzeStory(req.user, req.body);
   return ApiResponse.success(res, { data });
@@ -175,6 +180,7 @@ const publishStoryVersion = notImplemented('Chức năng đăng bán sẽ có �
 
 export default {
   createStory,
+  checkText,
   analyzeStory,
   getStories,
   getStoryById,

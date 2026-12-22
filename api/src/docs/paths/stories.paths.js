@@ -122,6 +122,39 @@ const editorErrors = {
 };
 
 const storiesPaths = {
+  '/stories/check-text': {
+    post: {
+      tags: ['Stories'],
+      summary: '[Parent] Kiểm từ khoá chặn trong lời kể / tên truyện',
+      description:
+        '**Quyền truy cập:** phụ huynh. Gọi trước khi sang bước sau của màn tạo truyện. Không gọi AI, không trừ credit, ' +
+        '**không tính là vi phạm** (vi phạm chỉ tính ở `POST /stories/analyze`). Chỉ từ khoá mức `block` bị chặn; `warn` cho qua. ' +
+        'Cần gửi ít nhất một trong hai trường.',
+      security: bearer,
+      requestBody: {
+        required: true,
+        content: {
+          'application/json': {
+            schema: {
+              type: 'object',
+              properties: {
+                situation: { type: 'string', maxLength: 2000, example: 'Bin đang xếp lego thì em Na làm đổ.' },
+                title: { type: 'string', minLength: 1, maxLength: 200, example: 'Tháp lego của Bin' },
+              },
+            },
+          },
+        },
+      },
+      responses: {
+        200: resp('Không có từ khoá chặn', { success: true, data: { ok: true } }),
+        400: err('Dữ liệu không hợp lệ'),
+        401: err('Chưa đăng nhập'),
+        403: err('Không phải phụ huynh'),
+        422: err('Có từ khoá chặn; `errors[]` gồm `path` (`situation` / `title`) và message nêu từ bị chặn'),
+      },
+    },
+  },
+
   '/stories/analyze': {
     post: {
       tags: ['Stories'],

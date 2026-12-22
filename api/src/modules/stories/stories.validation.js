@@ -91,6 +91,13 @@ const createStory = z.object({
     }),
 });
 
+// POST /stories/check-text: kiem tu khoa chan truoc khi sang buoc sau (wizard tao truyen).
+const checkText = z.object({
+  body: z
+    .object({ situation: situation.optional(), title: title.optional() })
+    .refine((b) => b.situation !== undefined || b.title !== undefined, { message: 'Cần gửi situation hoặc title' }),
+});
+
 // POST /stories/analyze (spec family-story §5.1, A.1)
 const analyzeStory = z.object({
   body: z.object({
@@ -235,6 +242,7 @@ const setVoice = z.object({
 export default {
   setVoice,
   createStory,
+  checkText,
   analyzeStory,
   getStories,
   getStory,
