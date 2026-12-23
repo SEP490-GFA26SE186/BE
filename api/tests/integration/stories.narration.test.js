@@ -160,6 +160,31 @@ test('Redis loi luc hoan tat: van hoan tat, clip failed; thu lai chi dua doan lo
   assert.equal(http.status, 202, JSON.stringify(http.body));
 });
 
+test('ban da dang ban: thu lai giong doc loi van duoc (khong doi noi dung), sua chu thi 409', { skip }, async () => {
+  const { user, token, story } = await setup();
+  await editor.reviewStory(user, story.id, {
+    enqueue: async () => {
+      throw new Error('redis down');
+    },
+  });
+  // Bien truyen thanh ban da dang ban (published + gan listing) nhu sau createListing
+  await prisma.sellerProfile.create({ data: { userId: user.id, displayName: 'Nhà Bin', status: 'approved' } });
+  // CHECK stories_published_source_check: published phai co source -> tro ve chinh no (chi de thoa rang buoc)
+  await prisma.story.update({ where: { id: story.id }, data: { kind: 'published', sourceStoryId: story.id } });
+  await prisma.listing.create({
+    data: { sellerId: user.id, publishedStoryId: story.id, title: 'Bin và Mít', priceVnd: 0n, status: 'published' },
+  });
+
+  const q = recorder();
+  const retried = await narration.retryNarration(user, story.id, { enqueue: q.enqueue });
+  assert.equal(q.batches[0].length, 4);
+  assert.equal(retried.narration.pending, 4);
+
+  const page = story.pages[0];
+  const put = await api.request('PUT', `/stories/${story.id}/pages/${page.id}`, { token, body: { contentText: 'Bin đổi chữ.' } });
+  assert.equal(put.status, 409, JSON.stringify(put.body));
+});
+
 test('thu lai giong doc khi chua hoan tat -> 422', { skip }, async () => {
   const { token, story } = await setup();
   const res = await api.request('POST', `/stories/${story.id}/narration/retry`, { token });
