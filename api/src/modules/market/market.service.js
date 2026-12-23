@@ -7,6 +7,7 @@ import { checkoutOrder } from '../billing/billing.service.js';
 import { loadMarketSettings } from '../billing/billing.store.js';
 import { COVER_SELECT, formatCover } from '../stories/lib/cover.js';
 import { RANKING_SELECT, compareBestSelling } from './lib/ranking.js';
+import { withVersionNo } from '../publishing/publishing.versions.js';
 
 const vnd = (v) => (v == null ? null : Number(v));
 // best_selling khong co o day: xep bang compareBestSelling (luot mua + mien phi, danh gia) — xem rankedPage.
@@ -48,6 +49,9 @@ const formatCard = (l, owned = false) => ({
   hasAiContent: l.hasAiContent,
   hasNarration: l.publishedStory.useTts,
   publishedAt: l.publishedAt,
+  // Phien ban (ban song song): 1 = ban goc; previousListingId = phien ban truoc.
+  versionNo: l.versionNo ?? 1,
+  previousListingId: l.previousListingId ?? null,
   publishedStoryId: l.publishedStory.id,
   owned,
 });
@@ -106,7 +110,7 @@ export async function listListings(user, { search, competency = 'all', age = 'al
     : await rankedPage(where, { skip: (page - 1) * limit, take: limit });
   const owned = await ownedListingIds(user?.id, rows.map((r) => r.id));
   return {
-    items: rows.map((r) => formatCard(r, owned.has(r.id))),
+    items: (await withVersionNo(prisma, rows)).map((r) => formatCard(r, owned.has(r.id))),
     pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
   };
 }
@@ -126,7 +130,36 @@ export async function getListing(user, listingId) {
   ]);
   const names = new Map(characters.map((c) => [c.token, c.aliasName]));
   const preview = first?.contentText?.replace(/\{NV\d+\}/g, (t) => names.get(t) ?? t) ?? null;
-  return { listing: { ...formatCard(l, owned.has(l.id)), preview, isMine: l.sellerId === user?.id, myReport: report ?? null } };
+  const [withNo] = await withVersionNo(prisma, [l]);
+  // Phien ban moi nhat dang ban cua cung chuoi (khac ban nay) -> Web chi sang; ban truoc dang ban -> lien ket nguoc.
+  const versions = await versionLinks(l);
+  return { listing: { ...formatCard(withNo, owned.has(l.id)), preview, isMine: l.sellerId === user?.id, myReport: report ?? null, ...versions } };
+}
+
+/**
+ * Lien ket phien ban cho trang chi tiet: latestVersion = phien ban moi nhat dang ban trong chuoi (null neu chinh la
+ * ban nay), previousVersion = phien ban ngay truoc neu con dang ban. Chuoi luon thang (createListingVersion).
+ */
+async function versionLinks(l) {
+  let latest = null;
+  let cur = l.id;
+  for (let i = 0; i < 50; i += 1) {
+    const next = await prisma.listing.findFirst({ where: { previousListingId: cur, ...SELLABLE }, select: { id: true, title: true, previousListingId: true } });
+    if (!next) break;
+    latest = next;
+    cur = next.id;
+  }
+  const prev = l.previousListingId
+    ? await prisma.listing.findFirst({ where: { id: l.previousListingId, ...SELLABLE }, select: { id: true, title: true, previousListingId: true } })
+    : null;
+  const [latestNo, prevNo] = await Promise.all([
+    latest ? withVersionNo(prisma, [latest]).then(([x]) => x.versionNo) : null,
+    prev ? withVersionNo(prisma, [prev]).then(([x]) => x.versionNo) : null,
+  ]);
+  return {
+    latestVersion: latest ? { id: latest.id, versionNo: latestNo } : null,
+    previousVersion: prev ? { id: prev.id, versionNo: prevNo } : null,
+  };
 }
 
 /** GET /market/owned — truyen phu huynh da co quyen doc (de dua len gia sach cua be). */
@@ -136,7 +169,8 @@ export async function listOwned(user) {
     orderBy: { grantedAt: 'desc' },
     include: { listing: { include: LISTING_INCLUDE } },
   });
-  return rows.map((e) => ({ ...formatCard(e.listing, true), grantedAt: e.grantedAt }));
+  const listings = await withVersionNo(prisma, rows.map((e) => e.listing));
+  return rows.map((e, i) => ({ ...formatCard(listings[i], true), grantedAt: e.grantedAt }));
 }
 
 /**
@@ -184,7 +218,7 @@ export async function getSellerProfile(user, sellerId) {
       listingCount: rows.length,
       sellingSince: seller.createdAt,
     },
-    items: rows.map((r) => formatCard(r, owned.has(r.id))),
+    items: (await withVersionNo(prisma, rows)).map((r) => formatCard(r, owned.has(r.id))),
   };
 }
 

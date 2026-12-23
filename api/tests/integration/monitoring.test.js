@@ -266,26 +266,27 @@ test('canh cao het han -> chu ky giam sat mo lai tai khoan ban; dong thoi khong 
   assert.equal((await prisma.sellerProfile.findUnique({ where: { userId: seller.user.id } })).status, 'approved');
 });
 
-test('phien ban moi: ban dang ban dang tam go -> khong duyet duoc (409) cho toi khi hau kiem xong', { skip }, async () => {
+test('phien ban moi: ban dang ban dang tam go -> khong duyet duoc (409) cho toi khi hau kiem xong; xong thi ban song song', { skip }, async () => {
   const mod = await createUser({ role: 'specialist' });
   const { seller, listing } = await publishedListing();
-  const v2 = await call(seller.token, 'POST', `/listings/${listing.id}/versions`, {
-    title: `Phiên bản 2 ${Date.now()}`, priceVnd: 0, aliases: [{ token: '{NV1}', aliasName: 'Bống' }],
-  });
+  const draft = (await call(seller.token, 'POST', `/listings/${listing.id}/draft`, {})).body.data.draft;
+  const first = [...draft.pages].sort((x, y) => x.pageOrder - y.pageOrder)[0];
+  assert.equal((await call(seller.token, 'PUT', `/stories/${draft.id}/pages/${first.id}`, { contentText: `Trang 1 bản mới ${Date.now()}.` })).status, 200);
+  assert.equal((await call(seller.token, 'POST', `/stories/${draft.id}/review`)).status, 200);
+  const v2 = await call(seller.token, 'POST', `/listings/${listing.id}/versions`, { priceVnd: 0 });
   assert.equal(v2.status, 201, JSON.stringify(v2.body));
   assert.equal((await call(mod.token, 'POST', `/moderation/listings/${listing.id}/suspend`, { reason: 'Kiểm tra lại' })).status, 200);
   const sub = await prisma.moderationReview.findFirst({ where: { listingId: v2.body.data.listing.id, decidedAt: null } });
   const blocked = await decideReview(mod, sub.id, { decision: 'approved' });
   assert.equal(blocked.status, 409, JSON.stringify(blocked.body));
   assert.equal((await prisma.listing.findUnique({ where: { id: listing.id } })).status, 'suspended');
-  // Hau kiem giu -> ban lai -> duyet phien ban moi duoc; ban cu archived nhung khong hien o tab "Da go han".
+  // Hau kiem giu -> ban lai -> duyet phien ban moi duoc; hai ban cung dang ban.
   const follow = await prisma.moderationReview.findFirst({ where: { listingId: listing.id, decidedAt: null } });
   assert.equal((await decideReview(mod, follow.id, { decision: 'approved' })).status, 200);
   const ok = await decideReview(mod, sub.id, { decision: 'approved' });
   assert.equal(ok.status, 200, JSON.stringify(ok.body));
-  assert.equal((await prisma.listing.findUnique({ where: { id: listing.id } })).status, 'archived');
-  const archived = (await call(mod.token, 'GET', '/moderation/listings?status=archived')).body.data.listings;
-  assert.ok(!archived.some((l) => l.id === listing.id), 'ban bi thay boi phien ban moi khong phai vi pham');
+  assert.equal((await prisma.listing.findUnique({ where: { id: listing.id } })).status, 'published');
+  assert.equal((await prisma.listing.findUnique({ where: { id: v2.body.data.listing.id } })).status, 'published');
 });
 
 test('don tra tien sau khi truyen bi tam go -> khong giao, tu mo yeu cau hoan tien', { skip }, async () => {

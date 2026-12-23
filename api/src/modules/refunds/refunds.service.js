@@ -8,7 +8,6 @@ import { expireCredit } from '../wallets/creditLedger.js';
 import { earningKey, moveEarning, releaseKey, reversalKey } from '../wallets/earningLedger.js';
 import { SETTINGS_REGISTRY } from '../admin/lib/settingsRegistry.js';
 import { DAY_MS } from '../admin/lib/finance.js';
-import { currentVersion } from '../publishing/publishing.service.js';
 import { COVER_SELECT, formatCover } from '../stories/lib/cover.js';
 
 const TX = { timeout: 20000 };
@@ -60,11 +59,12 @@ export async function listMyOrders(user, { now = new Date() } = {}) {
     }),
     refundWindowDays(),
   ]);
-  // Truyen: ban dang giu quyen doc co the da len phien ban moi (promoteVersion) -> Web ghep voi gia sach / Cho
-  // theo currentListingId; anh bia lay theo ban hien tai.
-  const listingIds = [...new Set(orders.flatMap((o) => o.items.map((i) => i.listingId)).filter(Boolean))];
-  const current = new Map();
-  for (const id of listingIds) current.set(id, (await currentVersion(prisma, id))?.id ?? id);
+  // Ban dang giu quyen doc = listing cua entitlement do chinh item cap. Phien ban moi ban song song nen thuong
+  // trung item.listingId; du lieu cu (truoc 2026-12-23 duyet phien ban moi chuyen quyen doc sang ban moi) thi khac.
+  const itemIds = orders.flatMap((o) => o.items.filter((i) => i.listingId).map((i) => i.id));
+  const ents = await prisma.entitlement.findMany({ where: { orderItemId: { in: itemIds } }, select: { orderItemId: true, listingId: true } });
+  const heldBy = new Map(ents.map((e) => [e.orderItemId, e.listingId]));
+  const current = new Map(orders.flatMap((o) => o.items.filter((i) => i.listingId).map((i) => [i.id, heldBy.get(i.id) ?? i.listingId])));
   const covers = new Map(
     (
       await prisma.listing.findMany({
@@ -85,8 +85,8 @@ export async function listMyOrders(user, { now = new Date() } = {}) {
         itemType: i.itemType,
         title: i.plan?.name ?? i.listing?.title ?? null,
         listingId: i.listingId ?? null,
-        currentListingId: i.listingId ? current.get(i.listingId) : null,
-        cover: i.listingId ? covers.get(current.get(i.listingId)) ?? null : null,
+        currentListingId: i.listingId ? current.get(i.id) : null,
+        cover: i.listingId ? covers.get(current.get(i.id)) ?? null : null,
         unitPriceVnd: vnd(i.unitPriceVnd),
         status: i.status,
         refund: formatRefund(i.refundRequest),
@@ -196,8 +196,10 @@ export async function listRefunds({ status = 'pending' } = {}) {
  */
 async function revokeDelivery(tx, item, buyerId, now) {
   if (item.itemType === 'listing') {
-    // Truyen da co phien ban moi: quyen doc, gia sach, bo dem nam o phien ban dang ban hien tai.
-    const listing = await currentVersion(tx, item.listingId);
+    // Quyen doc, gia sach, bo dem nam o listing cua entitlement do item nay cap (du lieu cu: co the da chuyen
+    // sang phien ban moi); khong co entitlement (mua trung) -> listing da mua.
+    const ent = await tx.entitlement.findFirst({ where: { orderItemId: item.id }, select: { listingId: true } });
+    const listing = await tx.listing.findUniqueOrThrow({ where: { id: ent?.listingId ?? item.listingId } });
     const { count } = await tx.entitlement.updateMany({ where: { orderItemId: item.id, revokedAt: null }, data: { revokedAt: now } });
     if (count === 0) return;
     await tx.bookshelfItem.deleteMany({ where: { storyId: listing.publishedStoryId, child: { parentId: buyerId } } });
