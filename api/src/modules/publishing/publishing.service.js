@@ -41,14 +41,27 @@ const formatListing = (l) => ({
   previousListingId: l.previousListingId ?? null, // phien ban moi thay cho listing nay khi duoc duyet
   submittedAt: l.submittedAt,
   publishedAt: l.publishedAt,
-  lastDecision: l.moderationReviews?.[0]
-    ? { decision: l.moderationReviews[0].decision, comment: l.moderationReviews[0].comment, decidedAt: l.moderationReviews[0].decidedAt }
-    : null,
+  lastDecision: l.moderationReviews?.[0] ? formatDecision(l.moderationReviews[0]) : null,
+});
+
+// Quyet dinh gan nhat + nhan xet tung trang cua luot duyet do (review_page_views co comment), theo thu tu trang.
+const formatDecision = (r) => ({
+  decision: r.decision,
+  comment: r.comment,
+  decidedAt: r.decidedAt,
+  pageComments: (r.pageViews ?? [])
+    .map((v) => ({ pageId: v.pageId, pageOrder: v.page?.pageOrder ?? null, comment: v.comment }))
+    .sort((a, b) => (a.pageOrder ?? 0) - (b.pageOrder ?? 0)),
 });
 
 const LISTING_INCLUDE = {
   publishedStory: { select: { sourceStoryId: true, useTts: true, ...COVER_SELECT } },
-  moderationReviews: { where: { decidedAt: { not: null } }, orderBy: { decidedAt: 'desc' }, take: 1 },
+  moderationReviews: {
+    where: { decidedAt: { not: null } },
+    orderBy: { decidedAt: 'desc' },
+    take: 1,
+    include: { pageViews: { where: { comment: { not: null } }, select: { pageId: true, comment: true, page: { select: { pageOrder: true } } } } },
+  },
 };
 
 /** Quyen ban = tai khoan Gia dinh (da mua goi credit co phi it nhat mot lan, mo vinh vien). */
