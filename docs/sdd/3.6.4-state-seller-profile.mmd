@@ -16,9 +16,10 @@ stateDiagram-v2
   state "REJECTED" as REJECTED
   state "SUSPENDED" as SUSPENDED
 
-  [*] --> PENDING : Parent applies [plan canSell]
+  [*] --> PENDING : Parent applies [Family account]
   PENDING --> APPROVED : Specialist approves
   PENDING --> REJECTED : Reject
   REJECTED --> PENDING : Apply again
   APPROVED --> SUSPENDED : Strike count reaches strike limit
-  SUSPENDED --> APPROVED : Appeal approved / strike revoked
+  SUSPENDED --> APPROVED : Appeal approved / strike revoked [active strikes < limit]
+  SUSPENDED --> APPROVED : Cron: strikes expired [active strikes < limit]

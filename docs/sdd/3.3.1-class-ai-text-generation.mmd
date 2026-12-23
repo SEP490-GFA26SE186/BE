@@ -4,99 +4,124 @@ title: Class Diagram - AI Text Generation
 %%{init: {"theme": "neutral", "themeVariables": {"fontFamily": "Arial"}}}%%
 classDiagram
   direction TB
-  class StoriesRoutes {
-    <<router>>
-    +GET /stories/ai-pricing [auth]
-    +POST /stories/:id/generate [auth]
-    +GET /stories/:id/generation [auth]
-  }
-  class StoriesController {
-    <<controller>>
-    +getAiPricing(req, res) void
-    +generateStory(req, res) void
-    +getGeneration(req, res) void
-  }
-  class StoriesGenerationService {
-    <<service>>
-    +startGeneration(user, storyId) Object
-    +getGeneration(user, storyId) Object
-    +getAiPricing() Object
-  }
-  class StoriesGenerationStore {
-    <<store>>
-    +markProcessing(db, aiRequestId, attempt) boolean
-    +loadGenerationInput(db, aiRequestId) Object
-    +persistAiResult(db, aiRequestId, response) boolean
-    +finalizeFailure(db, aiRequestId, status, code, message) boolean
-  }
-  class CreditLedger {
-    <<store>>
-    +holdCredit(tx, userId, amount, aiRequestId) void
-    +consumeCredit(tx, userId, aiRequestId) void
-    +releaseCredit(tx, userId, amount, aiRequestId) void
-  }
-  class AiQueue {
-    <<queue>>
-    +enqueueAiJob(jobName, data, jobId) Object
-  }
-  class AiProcessor {
-    <<worker>>
-    +processAiJob(job) void
-  }
-  class AiClient {
-    <<client>>
-    +callAi(jobName, payload) Object
-  }
-  class AiService {
-    <<external>>
-    +POST /v1/story/generate
-  }
   class Story {
-    <<entity>>
-    -UUID id
-    -UUID ownerId
-    -StoryLength length
-    -StoryStatus status
-    -String situation
-    -boolean useAiImage
-    -DateTime reviewedAt
+    -id : UUID
+    -ownerId : UUID
+    -length : StoryLength
+    -entry : StoryEntry
+    -status : StoryStatus
+    -situation : String
+    -momentSummary : String
+    -seedEvent : String
+    -reviewedAt : DateTime
+    +getAiPricing() AiPricing
+    +startGeneration(user : User, storyId : UUID) AiRequest
+    +getGeneration(user : User, storyId : UUID) AiRequest
   }
   class StoryPage {
-    <<entity>>
-    -UUID id
-    -UUID storyId
-    -int pageOrder
-    -String contentText
-    -String aiOriginalText
-    -ContentOrigin origin
+    -id : UUID
+    -storyId : UUID
+    -pageOrder : int
+    -contentText : String
+    -aiOriginalText : String
+    -aiRewriteText : String
+    -origin : ContentOrigin
+    +rewritePage(user : User, storyId : UUID, pageId : UUID, body : RewriteRequest) RewriteResult
   }
   class AiRequest {
-    <<entity>>
-    -UUID id
-    -UUID userId
-    -UUID storyId
-    -AiRequestType requestType
-    -AiRequestStatus status
-    -int creditsCharged
-    -int attempts
-    -String idempotencyKey
-    -String errorMessage
-    -DateTime createdAt
-    -DateTime finishedAt
+    -id : UUID
+    -userId : UUID
+    -requestType : AiRequestType
+    -storyId : UUID
+    -pageId : UUID
+    -provider : String
+    -modelName : String
+    -status : AiRequestStatus
+    -creditsCharged : int
+    -attempts : int
+    -errorMessage : String
+    -idempotencyKey : String
+    -finishedAt : DateTime
+    +markProcessing(aiRequestId : UUID, attempt : int) boolean
+    +loadGenerationInput(aiRequestId : UUID) GenerationInput
+    +persistAiResult(aiRequestId : UUID, response : AiResponse) boolean
+    +finalizeFailure(aiRequestId : UUID, status : AiRequestStatus, code : String) boolean
+  }
+  class AiRequestType {
+    story_text
+    character_portrait
+    scene_image
+    narration
+    story_analysis
+    page_rewrite
+    page_rewrite_pack
+  }
+  class LLMProvider {
+    <<interface>>
+    +name : String
+    +model : String
+    +generate_story(call : StoryLLMCall) LLMResult
+  }
+  class AiViolation {
+    -id : UUID
+    -userId : UUID
+    -source : AiViolationSource
+    -requestType : AiRequestType
+    -aiRequestId : UUID
+    -keyword : String
+    +recordAiViolation(userId : UUID, source : AiViolationSource) ViolationStatus
+  }
+  class AiRequestStatus {
+    queued
+    processing
+    succeeded
+    failed
+    blocked
+  }
+  class Wallet {
+    -userId : UUID
+    -creditBalance : int
+    +holdCredit(userId : UUID, amount : int, aiRequestId : UUID) void
+    +consumeCredit(userId : UUID, aiRequestId : UUID) void
+    +releaseCredit(userId : UUID, amount : int, aiRequestId : UUID) void
+    +buyRewritePack(user : User) RewriteQuota
+  }
+  class ClaudeLLMProvider {
+    +name : String
+    +model : String
+    +verify_model() void
+    +generate_story(call : StoryLLMCall) LLMResult
+  }
+  class GeminiLLMProvider {
+    +name : String
+    +model : String
+    +verify_model() void
+    +generate_story(call : StoryLLMCall) LLMResult
+  }
+  class ClaudeCodeLLMProvider {
+    +name : String
+    +model : String
+    +verify_model() void
+    +generate_story(call : StoryLLMCall) LLMResult
+  }
+  class WalletLedger {
+    -id : BigInt
+    -userId : UUID
+    -entryType : LedgerEntryType
+    -amount : BigInt
+    -balanceAfter : BigInt
+    -idempotencyKey : String
   }
 
-  StoriesRoutes ..> StoriesController : delegates
-  StoriesController ..> StoriesGenerationService : uses
-  StoriesGenerationService ..> Story : sets generating
-  StoriesGenerationService ..> AiRequest : creates (queued)
-  StoriesGenerationService ..> CreditLedger : holds credit
-  StoriesGenerationService ..> AiQueue : enqueues story_text job
-  AiQueue ..> AiProcessor : delivers job
-  AiProcessor ..> StoriesGenerationStore : load input / persist / finalize
-  AiProcessor ..> AiClient : calls
-  AiClient ..> AiService : HTTP request
-  StoriesGenerationStore ..> CreditLedger : consumes / releases credit
-  StoriesGenerationStore ..> AiRequest : updates status
-  StoriesGenerationStore ..> StoryPage : writes AI text and checkpoints
-  Story "1" *-- "1..*" StoryPage : pages
   Story "0..1" --> "0..*" AiRequest : requests
+  Story "1" *-- "1..*" StoryPage : pages
+  StoryPage "0..1" --> "0..*" AiRequest : page rewrite
+  AiRequest ..> AiRequestType
+  AiRequest ..> LLMProvider : generates text with
+  AiRequest "0..1" --> "0..1" AiViolation : blocked by AI
+  AiRequest ..> AiRequestStatus
+  AiRequest ..> Wallet : hold / consume / release
+  LLMProvider <|.. ClaudeLLMProvider
+  LLMProvider <|.. GeminiLLMProvider
+  LLMProvider <|.. ClaudeCodeLLMProvider
+  Wallet "1" --> "0..*" WalletLedger : entries

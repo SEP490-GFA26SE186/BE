@@ -18,7 +18,8 @@ stateDiagram-v2
   state "BLOCKED" as BLOCKED
 
   [*] --> QUEUED : Generate text / draw image [credit held, job enqueued]
-  [*] --> PROCESSING : Analyze family story (synchronous, no credit)
+  [*] --> PROCESSING : Analyze family story / AI page rewrite (synchronous)
+  [*] --> SUCCEEDED : Buy rewrite pack (page_rewrite_pack, credit consumed at once)
   QUEUED --> PROCESSING : Worker picks up job
   QUEUED --> FAILED : Enqueue failed / stale over 10 min [credit released]
   PROCESSING --> SUCCEEDED : AI result saved [credit consumed]

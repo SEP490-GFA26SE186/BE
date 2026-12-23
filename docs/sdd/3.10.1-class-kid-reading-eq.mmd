@@ -4,108 +4,112 @@ title: Class Diagram - Kid Mode Reading & EQ Scoring
 %%{init: {"theme": "neutral", "themeVariables": {"fontFamily": "Arial"}}}%%
 classDiagram
   direction TB
-  class KidAuth {
-    <<security>>
-    +kidAuth(req, res, next) void
+  class ChildProfile {
+    -id : UUID
+    -parentId : UUID
+    -name : String
+    -birthDate : Date
+    +getShelf(kid : KidSession) List~BookshelfItem~
+    +getChildEqReport(parentId : UUID, childId : UUID) EqReport
+    +getChildEqJourney(parentId : UUID, childId : UUID, weeks : int) EqJourney
   }
-  class KidController {
-    <<controller>>
-    +getShelf(req, res) void
-    +startSession(req, res) void
-    +getSession(req, res) void
-    +saveProgress(req, res) void
-    +answer(req, res) void
-    +complete(req, res) void
+  class Story {
+    -id : UUID
+    -ownerId : UUID
+    -title : String
+    -status : StoryStatus
+    -scored : boolean
+    -reviewedAt : DateTime
+    +loadReadiness(storyId : UUID) Readiness
+    +kidStoryContent(story : Story) KidStory
   }
-  class KidService {
-    <<service>>
-    +getShelf(kid) List~ShelfItem~
-    +startSession(kid, storyId) PlaySessionView
-    +getSession(kid, sessionId) PlaySessionView
-    +saveProgress(kid, sessionId, pageId) PlaySession
-    +answer(kid, sessionId, body) AnswerOutcome
-    +complete(kid, sessionId) PlaySession
-    -assertPlayable(childId, storyId) void
-  }
-  class PlayRules {
-    <<utility>>
-    +readChoice(checkpoint, body) Choice
-    +isCorrect(checkpoint, choice) bool
-    +firstScore(checkpoint, choice) Decimal
-    +answerOutcome(checkpoint, row) AnswerOutcome
-    +kidStoryContent(story) KidStory
-  }
-  class NarrationStore {
-    <<repository>>
-    +loadReadiness(db, storyId) Readiness
-  }
-  class ChildrenController {
-    <<controller>>
-    +getChildEqReport(req, res) void
-    +getChildEqJourney(req, res) void
-  }
-  class ChildrenService {
-    <<service>>
-    +getChildEqReport(parentId, childId) EqReport
-    +getChildEqJourney(parentId, childId) EqJourney
-  }
-  class EqLevels {
-    <<utility>>
-    +buildEqLevels(answers, settings) List~SubSkillLevel~
-    +levelFor(scores, settings) Level
-    +lowestLevel(levels) Level
-  }
-  class Recommend {
-    <<utility>>
-    +recommendTopics(levels, topics, childAge) List~Topic~
-  }
-  class PrismaClient {
-    <<repository>>
+  class QuestionTemplateVersion {
+    -id : UUID
+    -templateId : UUID
+    -version : int
+    -constructiveScore : Decimal
+    -avoidantScore : Decimal
+    -impulsiveScore : Decimal
+    +scoreFor(version : QuestionTemplateVersion, choice : Choice) Decimal
   }
   class PlaySession {
-    <<entity>>
-    -UUID id
-    -UUID childId
-    -UUID storyId
-    -PlayStatus status
-    -Boolean isFirstPlay
-    -UUID currentPageId
-    -DateTime lastActivityAt
-  }
-  class CheckpointAnswer {
-    <<entity>>
-    -UUID id
-    -UUID sessionId
-    -UUID checkpointId
-    -Int attempts
-    -Decimal score
-    -UUID skillId
-    -UUID subSkillId
-    -UUID templateVersionId
+    -id : UUID
+    -childId : UUID
+    -storyId : UUID
+    -isFirstPlay : boolean
+    -status : PlayStatus
+    -currentPageId : UUID
+    -startedAt : DateTime
+    -lastActivityAt : DateTime
+    -completedAt : DateTime
+    +startSession(kid : KidSession, storyId : UUID) PlaySession
+    +getSession(kid : KidSession, sessionId : UUID) PlaySession
+    +saveProgress(kid : KidSession, sessionId : UUID, pageId : UUID) PlaySession
+    +complete(kid : KidSession, sessionId : UUID) PlaySession
   }
   class BookshelfItem {
-    <<entity>>
-    -UUID childId
-    -UUID storyId
+    -childId : UUID
+    -storyId : UUID
+    -addedAt : DateTime
+  }
+  class StoryCheckpoint {
+    -id : UUID
+    -storyId : UUID
+    -afterPageId : UUID
+    -type : CheckpointType
+    -answerEmotion : Emotion
+    -subSkillId : UUID
+    -templateVersionId : UUID
+    -scored : boolean
+    -excluded : boolean
+  }
+  class EqSubSkill {
+    -id : UUID
+    -skillId : UUID
+    -code : String
+    -nameVi : String
+    +buildEqLevels(answers : List~CheckpointAnswer~) List~EqLevel~
   }
   class PlayStatus {
-    <<enumeration>>
     in_progress
     completed
     abandoned
   }
+  class CheckpointType {
+    emotion_self
+    emotion_other
+    perspective
+    problem_solving
+    reflection
+  }
+  class CheckpointAnswer {
+    -id : BigInt
+    -sessionId : UUID
+    -checkpointId : UUID
+    -firstEmotion : Emotion
+    -firstOptionId : UUID
+    -finalEmotion : Emotion
+    -finalOptionId : UUID
+    -attempts : int
+    -skipped : boolean
+    -score : Decimal
+    -skillId : UUID
+    -subSkillId : UUID
+    -templateVersionId : UUID
+    -answeredAt : DateTime
+    +answer(kid : KidSession, sessionId : UUID, body : AnswerRequest) AnswerOutcome
+    +isCorrect(checkpoint : StoryCheckpoint, choice : Choice) boolean
+    +firstScore(checkpoint : StoryCheckpoint, choice : Choice) Decimal
+  }
 
-  KidController ..> KidAuth : req.kid
-  KidController --> KidService : uses
-  KidService ..> PlayRules : scoring
-  KidService ..> NarrationStore : ready-for-child gate
-  KidService ..> PrismaClient : persists
-  ChildrenController --> ChildrenService : uses
-  ChildrenService ..> EqLevels : levels
-  ChildrenService ..> Recommend : suggested topics
-  ChildrenService ..> PrismaClient : reads answers
-  PrismaClient ..> PlaySession
-  PrismaClient ..> CheckpointAnswer
-  PrismaClient ..> BookshelfItem
-  PlaySession "1" --> "*" CheckpointAnswer : has
-  PlaySession --> PlayStatus
+  ChildProfile "1" --> "0..*" PlaySession : plays
+  ChildProfile "1" *-- "0..*" BookshelfItem : shelf
+  Story "1" --> "0..*" PlaySession : played in
+  Story "1" *-- "0..*" BookshelfItem : placed on
+  Story "1" *-- "0..*" StoryCheckpoint : checkpoints
+  QuestionTemplateVersion "0..1" --> "0..*" StoryCheckpoint : scores
+  PlaySession ..> PlayStatus
+  PlaySession "1" *-- "0..*" CheckpointAnswer : answers
+  StoryCheckpoint "1" --> "0..*" CheckpointAnswer : answered by
+  StoryCheckpoint ..> CheckpointType
+  EqSubSkill "0..1" --> "0..*" CheckpointAnswer : measured by

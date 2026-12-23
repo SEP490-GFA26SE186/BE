@@ -4,101 +4,101 @@ title: Class Diagram - Refund
 %%{init: {"theme": "neutral", "themeVariables": {"fontFamily": "Arial"}}}%%
 classDiagram
   direction TB
-  class RefundRoutes {
-    <<controller>>
-    +GET /payments/orders
-    +POST /payments/order-items/:itemId/refund
-    +GET /admin/refunds
-    +POST /admin/refunds/:refundId/decision
-  }
-  class RefundsService {
-    <<service>>
-    +listMyOrders(user) List~OrderItem~
-    +requestRefund(user, orderItemId, reason) RefundRequest
-    +listRefunds(query) List~RefundRequest~
-    +decideRefund(admin, refundId, body) RefundRequest
-    -refundWindowDays(db) int
-    -refundableState(order, item, windowDays, now) RefundState
-    -impact(item) RefundImpact
-    -revokeDelivery(tx, item, buyerId, now) void
-  }
-  class BillingStore {
-    <<repository>>
-    +fulfillOrder(tx, orderId) bool
-  }
-  class EarningLedger {
-    <<repository>>
-    +moveEarning(tx, entry) void
-  }
-  class PrismaClient {
-    <<repository>>
+  class Listing {
+    -id : UUID
+    -sellerId : UUID
+    -publishedStoryId : UUID
+    -title : String
+    -purchaseCount : int
+    +currentVersion(listingId : UUID) Listing
   }
   class Order {
-    <<entity>>
-    -UUID id
-    -UUID buyerId
-    -OrderStatus status
-    -BigInt totalVnd
-    -DateTime paidAt
+    -id : UUID
+    -buyerId : UUID
+    -totalVnd : BigInt
+    -status : OrderStatus
+    -payosOrderCode : BigInt
+    -paidAt : DateTime
+    +listMyOrders(user : User) List~Order~
   }
   class OrderItem {
-    <<entity>>
-    -UUID id
-    -UUID orderId
-    -OrderItemType itemType
-    -UUID planId
-    -UUID listingId
-    -BigInt unitPriceVnd
-    -BigInt sellerAmountVnd
-    -OrderItemStatus status
-  }
-  class RefundRequest {
-    <<entity>>
-    -UUID id
-    -UUID orderItemId
-    -UUID requesterId
-    -String reason
-    -RequestStatus status
-    -UUID handledBy
-    -DateTime handledAt
-    -String bankTransactionRef
-    -String decisionNote
-  }
-  class Entitlement {
-    <<entity>>
-    -UUID id
-    -UUID parentId
-    -UUID listingId
-    -DateTime revokedAt
-  }
-  class AdminAuditLog {
-    <<entity>>
-    -UUID actorId
-    -String action
-    -Json beforeState
-    -Json afterState
-  }
-  class RequestStatus {
-    <<enumeration>>
-    pending
-    approved
-    rejected
+    -id : UUID
+    -orderId : UUID
+    -itemType : OrderItemType
+    -planId : UUID
+    -listingId : UUID
+    -unitPriceVnd : BigInt
+    -sellerAmountVnd : BigInt
+    -status : OrderItemStatus
+    -refundableState(order : Order, item : OrderItem, windowDays : int) RefundState
+    -revokeDelivery(item : OrderItem, buyerId : UUID) void
   }
   class OrderItemStatus {
-    <<enumeration>>
     active
     refunded
   }
+  class Entitlement {
+    -id : UUID
+    -parentId : UUID
+    -listingId : UUID
+    -orderItemId : UUID
+    -grantedAt : DateTime
+    -revokedAt : DateTime
+  }
+  class RefundRequest {
+    -id : UUID
+    -orderItemId : UUID
+    -requesterId : UUID
+    -reason : String
+    -status : RequestStatus
+    -handledBy : UUID
+    -handledAt : DateTime
+    -bankTransactionRef : String
+    -decisionNote : String
+    -createdAt : DateTime
+    +requestRefund(user : User, orderItemId : UUID, reason : String) RefundRequest
+    +listRefunds(status : RequestStatus) List~RefundRequest~
+    +decideRefund(admin : User, refundId : UUID, body : DecisionRequest) RefundRequest
+    +refundWindowDays() int
+    -impact(item : OrderItem) RefundImpact
+  }
+  class Wallet {
+    -userId : UUID
+    -earningPendingVnd : BigInt
+    -earningAvailableVnd : BigInt
+  }
+  class RequestStatus {
+    pending
+    approved
+    rejected
+    cancelled
+  }
+  class AdminAuditLog {
+    -id : BigInt
+    -actorId : UUID
+    -action : String
+    -targetId : UUID
+    -beforeState : Json
+    -afterState : Json
+    -createdAt : DateTime
+  }
+  class WalletLedger {
+    -id : BigInt
+    -userId : UUID
+    -entryType : LedgerEntryType
+    -amount : BigInt
+    -idempotencyKey : String
+    -refId : UUID
+    +moveEarning(userId : UUID, entryType : LedgerEntryType, amount : BigInt) boolean
+  }
 
-  RefundRoutes --> RefundsService : uses
-  BillingStore ..> RefundRequest : duplicate purchase auto-request
-  RefundsService ..> EarningLedger : earning_reversal
-  RefundsService ..> PrismaClient : persists
-  PrismaClient ..> RefundRequest
-  PrismaClient ..> Entitlement : revoke (listing item)
-  PrismaClient ..> AdminAuditLog : refund.approved / refund.rejected
+  Listing "1" --> "0..*" Entitlement : read by
+  Listing "0..1" --> "0..*" OrderItem : sold as
   Order "1" --> "1..*" OrderItem : items
+  OrderItem ..> OrderItemStatus
+  OrderItem "1" --> "0..*" Entitlement : grants
   OrderItem "1" --> "0..1" RefundRequest : refund
-  OrderItem "1" --> "0..1" Entitlement : listing item
-  RefundRequest --> RequestStatus
-  OrderItem --> OrderItemStatus
+  RefundRequest ..> Wallet : reverses earning
+  RefundRequest ..> RequestStatus
+  RefundRequest ..> AdminAuditLog : logs decision
+  Wallet "1" --> "0..*" WalletLedger : entries

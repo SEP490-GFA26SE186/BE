@@ -4,89 +4,88 @@ title: Class Diagram - Seller Withdrawal
 %%{init: {"theme": "neutral", "themeVariables": {"fontFamily": "Arial"}}}%%
 classDiagram
   direction TB
-  class WithdrawalRoutes {
-    <<controller>>
-    +GET /sellers/me/earnings
-    +PUT /sellers/me/bank
-    +POST /sellers/me/withdrawals
-    +DELETE /sellers/me/withdrawals/:id
-    +GET /admin/withdrawals
-    +POST /admin/withdrawals/:id/mark-paid
-    +POST /admin/withdrawals/:id/reject
-  }
-  class WithdrawalsService {
-    <<service>>
-    +getEarnings(user) Earnings
-    +updateBank(user, body) SellerProfile
-    +requestWithdrawal(user, amountVnd) WithdrawalRequest
-    +cancelWithdrawal(user, id) WithdrawalRequest
-    +listWithdrawals(query) List~WithdrawalRequest~
-    +markWithdrawalPaid(admin, id, bankTransactionRef) WithdrawalRequest
-    +rejectWithdrawal(admin, id, reason) WithdrawalRequest
-    -release(tx, withdrawal, status) void
-  }
-  class EarningLedger {
-    <<repository>>
-    +moveEarning(tx, entry) void
-    +recordEarning(tx, sellerId, amount, availableAt) void
-    +releaseDueEarnings(db, now) int
-  }
-  class WorkerCron {
-    <<worker>>
-    +releaseDueEarnings() void
-  }
-  class SecretBox {
-    <<utility>>
-    +seal(accountNumber) string
-    +open(sealed) string
-    +maskAccount(accountNumber) string
-  }
   class SellerProfile {
-    <<entity>>
-    -UUID userId
-    -String bankBin
-    -String bankName
-    -String bankAccountNumber
-    -String bankAccountHolder
-    -DateTime bankUpdatedAt
+    -userId : UUID
+    -displayName : String
+    -status : SellerStatus
+    -bankName : String
+    -bankBin : String
+    -bankAccountNumber : String
+    -bankAccountHolder : String
+    -bankUpdatedAt : DateTime
+    +updateBank(user : User, body : BankRequest) SellerProfile
   }
   class WithdrawalRequest {
-    <<entity>>
-    -UUID id
-    -UUID sellerId
-    -BigInt amountVnd
-    -WithdrawalStatus status
-    -Json bankSnapshot
-    -UUID handledBy
-    -String bankTransactionRef
+    -id : UUID
+    -sellerId : UUID
+    -amountVnd : BigInt
+    -bankSnapshot : Json
+    -status : WithdrawalStatus
+    -handledBy : UUID
+    -handledAt : DateTime
+    -bankTransactionRef : String
+    -rejectReason : String
+    -createdAt : DateTime
+    +requestWithdrawal(user : User, amountVnd : BigInt) WithdrawalRequest
+    +cancelWithdrawal(user : User, id : UUID) WithdrawalRequest
+    +listWithdrawals(status : WithdrawalStatus) List~WithdrawalRequest~
+    +markWithdrawalPaid(admin : User, id : UUID, bankTransactionRef : String) WithdrawalRequest
+    +rejectWithdrawal(admin : User, id : UUID, reason : String) WithdrawalRequest
+    -release(withdrawal : WithdrawalRequest, status : WithdrawalStatus) boolean
+  }
+  class AdminAuditLog {
+    -id : BigInt
+    -actorId : UUID
+    -action : String
+    -targetType : String
+    -targetId : UUID
+    -beforeState : Json
+    -afterState : Json
+    -createdAt : DateTime
   }
   class Wallet {
-    <<entity>>
-    -UUID userId
-    -BigInt earningPendingVnd
-    -BigInt earningAvailableVnd
-    -BigInt earningLockedVnd
-  }
-  class WalletLedger {
-    <<entity>>
-    -LedgerEntryType entryType
-    -BigInt amount
-    -String idempotencyKey
+    -userId : UUID
+    -earningPendingVnd : BigInt
+    -earningAvailableVnd : BigInt
+    -earningLockedVnd : BigInt
+    +getEarnings(user : User) Earnings
+    +releaseDueEarnings(now : DateTime) int
   }
   class WithdrawalStatus {
-    <<enumeration>>
     requested
+    processing
     paid
     rejected
     cancelled
   }
+  class WalletLedger {
+    -id : BigInt
+    -userId : UUID
+    -entryType : LedgerEntryType
+    -amount : BigInt
+    -balanceAfter : BigInt
+    -idempotencyKey : String
+    -refType : String
+    -refId : UUID
+    +moveEarning(userId : UUID, entryType : LedgerEntryType, amount : BigInt) boolean
+  }
+  class LedgerEntryType {
+    credit_grant
+    credit_expire
+    credit_hold
+    credit_release
+    credit_consume
+    earning_pending
+    earning_release
+    earning_reversal
+    withdrawal_hold
+    withdrawal_paid
+    withdrawal_release
+  }
 
-  WithdrawalRoutes --> WithdrawalsService : uses
-  WithdrawalsService ..> EarningLedger : withdrawal_hold / paid / release
-  WorkerCron ..> EarningLedger : earning_release
-  WithdrawalsService ..> SecretBox : seal / open bank account
-  WithdrawalsService ..> SellerProfile : bank account
-  WithdrawalsService ..> WithdrawalRequest : persists
-  EarningLedger ..> Wallet : FOR UPDATE
-  EarningLedger ..> WalletLedger : append only
-  WithdrawalRequest --> WithdrawalStatus
+  SellerProfile "1" --> "0..*" WithdrawalRequest : requests
+  WithdrawalRequest ..> AdminAuditLog : logs decision
+  WithdrawalRequest ..> Wallet : hold / paid / release
+  WithdrawalRequest ..> WithdrawalStatus
+  Wallet "1" --> "0..*" WalletLedger : entries
+  WalletLedger ..> LedgerEntryType

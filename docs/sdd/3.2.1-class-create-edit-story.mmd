@@ -1,182 +1,130 @@
 ---
-title: Class Diagram - Create Story and Editing
+title: Story Creation And Editing
 ---
 %%{init: {"theme": "neutral", "themeVariables": {"fontFamily": "Arial"}}}%%
 classDiagram
   direction TB
-  class StoriesRoutes {
-    <<router>>
-    +POST /stories/analyze [auth, authorize parent]
-    +POST /stories [auth]
-    +GET /stories [auth]
-    +GET|PUT|DELETE /stories/:id [auth]
-    +PUT /stories/:id/characters [auth]
-    +POST /stories/:id/pages [auth]
-    +PUT|DELETE /stories/:id/pages/:pageId [auth]
-    +POST /stories/:id/checkpoints [auth]
-    +PUT|DELETE /stories/:id/checkpoints/:cpId [auth]
-    +POST /stories/:id/pages/:pageId/rewrite [auth, authorize parent]
-    +GET /stories/page-rewrite/quota [auth, authorize parent]
-    +POST /stories/page-rewrite/packs [auth, authorize parent]
-  }
-  class StoriesController {
-    <<controller>>
-    +analyzeStory(req, res) void
-    +createStory(req, res) void
-    +getStories(req, res) void
-    +getStoryById(req, res) void
-    +updateStory(req, res) void
-    +bindCharacters(req, res) void
-    +deleteStory(req, res) void
-    +createPage(req, res) void
-    +updatePage(req, res) void
-    +deletePage(req, res) void
-    +createCheckpoint(req, res) void
-    +updateCheckpoint(req, res) void
-    +deleteCheckpoint(req, res) void
-    +rewritePage(req, res) void
-    +getRewriteQuota(req, res) void
-    +buyRewritePack(req, res) void
-  }
-  class StoriesAnalysisService {
-    <<service>>
-    +analyzeStory(user, body) Object
-  }
-  class StoriesService {
-    <<service>>
-    +createStory(user, data) Object
-    +getStories(user, query) Object
-    +getStoryById(user, storyId) Object
-    +updateStory(user, storyId, body) Object
-    +bindCharacters(user, storyId, characters) Object
-    +deleteStory(user, storyId) void
-    +resolveStoryCharacters(db, parentId, input) Object
-    +tokenizeOrReject(text, nameContext, path) String
-    +assertNoBlockedKeywords(db, storyId, paths) void
-  }
-  class StoriesEditorService {
-    <<service>>
-    +addPage(user, storyId, body) Object
-    +updatePage(user, storyId, pageId, body) Object
-    +deletePage(user, storyId, pageId) Object
-    +addCheckpoint(user, storyId, body) Object
-    +updateCheckpoint(user, storyId, checkpointId, body) Object
-    +deleteCheckpoint(user, storyId, checkpointId) Object
-    -assertNoRename(page, newText, nameMap) void
-  }
-  class StoriesRewriteService {
-    <<service>>
-    +rewritePage(user, storyId, pageId, body) Object
-    +loadRewriteQuota(db, userId, now) Object
-    +buyRewritePack(user) Object
-  }
-  class RenameGuard {
-    <<utility>>
-    +findRenamedCharacters(oldText, newText) Object[]
-    +tokenAppears(texts, token) boolean
-    +wordSimilarity(base, text) float
-  }
-  class Drift {
-    <<utility>>
-    +DRIFT_THRESHOLD = 0.5
-    +pageDrift(page, beforeCheckpoint) boolean
-  }
-  class StoryRules {
-    <<utility>>
-    +loadStorySettings(db) Object
-    +buildSkeleton(length, layouts, storyCharacters, plan) Object
-    +planSlots(slots, subSkills, hasSecondary) Object
-    +planFamilySlots(slots, subSkills) Object
-    +tokenizeNames(text, nameMap) String
-    +signAnalysisToken(payload, secret) String
-    +verifyAnalysisToken(token, secret) Object
-    +assertCustomLayout(layout, limits) void
-    +storyStatusFromPages(pages) StoryStatus
-  }
-  class AiClient {
-    <<client>>
-    +callAi(jobName, payload) Object
-  }
-  class AiService {
-    <<external>>
-    +POST /v1/story/analyze
-    +POST /v1/story/rewrite-page
+  class Topic {
+    -id : UUID
+    -title : String
+    -skillId : UUID
+    -guidance : String
+    -isActive : boolean
   }
   class Story {
-    <<entity>>
-    -UUID id
-    -UUID ownerId
-    -UUID topicId
-    -StoryEntry entry
-    -StoryLength length
-    -StoryStatus status
-    -String title
-    -String situation
-    -String momentSummary
-    -String seedEvent
-    -boolean useAiImage
-    -boolean useTts
-    -String voice
-    -DateTime deletedAt
+    -id : UUID
+    -ownerId : UUID
+    -topicId : UUID
+    -entry : StoryEntry
+    -length : StoryLength
+    -status : StoryStatus
+    -title : String
+    -situation : String
+    -momentSummary : String
+    -seedEvent : String
+    -scored : boolean
+    -useAiImage : boolean
+    -useTts : boolean
+    -voice : String
+    -deletedAt : DateTime
+    +analyzeStory(user : User, body : AnalyzeRequest) StoryAnalysis
+    +createStory(user : User, data : StoryRequest) Story
+    +getStories(user : User, query : StoryQuery) List~Story~
+    +getStoryById(user : User, storyId : UUID) Story
+    +updateStory(user : User, storyId : UUID, body : StoryRequest) Story
+    +bindCharacters(user : User, storyId : UUID, characters : List) Story
+    +deleteStory(user : User, storyId : UUID) void
+  }
+  class StoryStatus {
+    draft
+    generating
+    ready
+  }
+  class StoryEntry {
+    topic
+    family
+    handwritten
+  }
+  class StoryLength {
+    short
+    medium
+    long
+    custom
+  }
+  class StorySubSkill {
+    -storyId : UUID
+    -subSkillId : UUID
+    -source : StorySubSkillSource
+    -position : int
   }
   class StoryPage {
-    <<entity>>
-    -UUID id
-    -UUID storyId
-    -int pageOrder
-    -String contentText
-    -String aiOriginalText
-    -String aiRewriteText
-    -ContentOrigin origin
+    -id : UUID
+    -storyId : UUID
+    -sceneId : UUID
+    -pageOrder : int
+    -contentText : String
+    -origin : ContentOrigin
+    +addPage(user : User, storyId : UUID, contentText : String) Story
+    +updatePage(user : User, storyId : UUID, pageId : UUID, contentText : String) Story
+    +deletePage(user : User, storyId : UUID, pageId : UUID) Story
   }
-  class StoryCheckpoint {
-    <<entity>>
-    -UUID id
-    -UUID storyId
-    -UUID afterPageId
-    -CheckpointType type
-    -String targetToken
-    -String question
-    -String hint
-    -UUID subSkillId
-    -ContentOrigin origin
-  }
-  class CheckpointOption {
-    <<entity>>
-    -UUID id
-    -UUID checkpointId
-    -int optionOrder
-    -String text
-    -boolean isCorrect
-    -String feedback
+  class Character {
+    -id : UUID
+    -parentId : UUID
+    -childId : UUID
+    -name : String
+    -appearance : String
   }
   class StoryCharacter {
-    <<entity>>
-    -UUID storyId
-    -String token
-    -UUID characterId
-    -String aliasName
-    -boolean isMain
+    -storyId : UUID
+    -token : String
+    -characterId : UUID
+    -aliasName : String
+    -isMain : boolean
+    +resolveStoryCharacters(parentId : UUID, input : List) List~StoryCharacter~
+  }
+  class StoryCheckpoint {
+    -id : UUID
+    -storyId : UUID
+    -afterPageId : UUID
+    -type : CheckpointType
+    -targetToken : String
+    -question : String
+    -answerEmotion : Emotion
+    -hint : String
+    -subSkillId : UUID
+    -templateVersionId : UUID
+    -scored : boolean
+    +addCheckpoint(user : User, storyId : UUID, body : CheckpointRequest) Story
+    +updateCheckpoint(user : User, storyId : UUID, checkpointId : UUID, body : CheckpointRequest) Story
+    +deleteCheckpoint(user : User, storyId : UUID, checkpointId : UUID) Story
+  }
+  class CheckpointType {
+    emotion_self
+    emotion_other
+    perspective
+    problem_solving
+    reflection
+  }
+  class CheckpointOption {
+    -id : UUID
+    -checkpointId : UUID
+    -optionOrder : int
+    -text : String
+    -role : OptionRole
+    -isCorrect : boolean
+    -feedback : String
   }
 
-  StoriesRoutes ..> StoriesController : delegates
-  StoriesController ..> StoriesAnalysisService : analyze family story
-  StoriesController ..> StoriesService : create / update story
-  StoriesController ..> StoriesEditorService : edit pages / checkpoints
-  StoriesController ..> StoriesRewriteService : ask AI to rewrite a page
-  StoriesAnalysisService ..> StoryRules : tokenizes names / signs token
-  StoriesAnalysisService ..> AiClient : calls synchronously
-  AiClient ..> AiService : HTTP request
-  StoriesService ..> StoryRules : verifies token / builds skeleton
-  StoriesService ..> Story : creates skeleton
-  StoriesEditorService ..> StoryPage : edits
-  StoriesEditorService ..> StoryCheckpoint : edits
-  StoriesEditorService ..> RenameGuard : AI story - blocks renames (422)
-  StoriesRewriteService ..> RenameGuard : checks AI suggestion
-  StoriesRewriteService ..> AiClient : calls synchronously
-  StoriesRewriteService ..> StoryPage : stores aiRewriteText
-  Drift ..> RenameGuard : wordSimilarity
-  Story "1" *-- "1..*" StoryPage : pages
+  Topic "0..1" --> "0..*" Story : suggests plot
+  Story ..> StoryStatus
+  Story "1" *-- "0..2" StorySubSkill : confirmed skills
+  Story ..> StoryEntry
+  Story ..> StoryLength
   Story "1" *-- "0..*" StoryCheckpoint : checkpoints
-  StoryCheckpoint "1" *-- "0..*" CheckpointOption : options
+  Story "1" *-- "1..*" StoryPage : pages
   Story "1" *-- "1..*" StoryCharacter : characters
+  Character "0..1" --> "0..*" StoryCharacter : plays
+  StoryPage "1" *-- "0..1" StoryCheckpoint : after page
+  StoryCheckpoint "1" *-- "0..*" CheckpointOption : options
+  StoryCheckpoint ..> CheckpointType

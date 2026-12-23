@@ -64,7 +64,7 @@ sequenceDiagram
     end
   end
 
-  Note over B,PO: 2. payOS confirms payment (webhook, see Subscribe To A Plan step 2)
+  Note over B,PO: 2. payOS confirms payment (webhook, see Buy A Credit Pack step 2)
   PO->>+S: POST /api/v1/payments/payos/webhook (paid)
   S->>+ST: fulfillOrder(tx, orderId, transactionId)
   ST->>+DB: UPDATE orders SET paid (only if pending / expired)
@@ -72,15 +72,23 @@ sequenceDiagram
   alt already paid (duplicate webhook)
     ST-->>S: false (no change)
   else paid now
-    ST->>+DB: INSERT entitlements, purchase count + 1
-    DB-->>-ST: entitlement
-    ST->>+EL: recordEarning(seller, amount x share rate)
-    EL->>+DB: SELECT wallets FOR UPDATE, UPDATE earning_pending_vnd, INSERT wallet_ledger (earning_pending, available after hold days)
-    DB-->>-EL: ledger entry
-    EL-->>-ST: recorded
-    opt buyer already had an active entitlement
+    ST->>+DB: SELECT active entitlement of buyer, listing status
+    DB-->>-ST: entitlement / null, status
+    alt buyer already owns the story (two orders paid)
       ST->>+DB: INSERT refund_requests (duplicate purchase)
       DB-->>-ST: refund request
+      Note over ST,DB: no entitlement, no purchase count, no seller earning
+    else listing suspended / taken down during payment
+      ST->>+DB: INSERT refund_requests (story no longer on sale)
+      DB-->>-ST: refund request
+      Note over ST,DB: no entitlement, no purchase count, no seller earning
+    else deliver
+      ST->>+DB: INSERT entitlements, purchase count + 1, seller total sales + 1
+      DB-->>-ST: entitlement
+      ST->>+EL: recordEarning(seller, amount x share rate)
+      EL->>+DB: SELECT wallets FOR UPDATE, UPDATE earning_pending_vnd, INSERT wallet_ledger (earning_pending, available after hold days)
+      DB-->>-EL: ledger entry
+      EL-->>-ST: recorded
     end
     ST-->>S: true
   end
