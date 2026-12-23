@@ -198,12 +198,21 @@ test('yeu cau sua: bat buoc nhan xet; nguoi ban thay quyet dinh + nhan xet', { s
   const { listing } = (await call(s.token, 'POST', '/listings', listingBody(s))).body.data;
   const { queue } = (await call(s.mod.token, 'GET', '/moderation/submissions')).body.data;
   const reviewId = queue.find((q) => q.listingId === listing.id).reviewId;
-  await call(s.mod.token, 'POST', `/moderation/submissions/${reviewId}/claim`);
+  const claim = await call(s.mod.token, 'POST', `/moderation/submissions/${reviewId}/claim`);
+  // Nhan xet tung trang: trang sau ghi truoc, trang khong nhan xet khong tra ve
+  const pages = [...claim.body.data.story.pages].sort((a, b) => a.pageOrder - b.pageOrder);
+  await call(s.mod.token, 'POST', `/moderation/submissions/${reviewId}/pages/${pages[1].id}/view`, { comment: 'Câu thoại hơi dài.' });
+  await call(s.mod.token, 'POST', `/moderation/submissions/${reviewId}/pages/${pages[0].id}/view`, { comment: 'Mở bài tốt.' });
+  if (pages[2]) await call(s.mod.token, 'POST', `/moderation/submissions/${reviewId}/pages/${pages[2].id}/view`, {});
   assert.equal((await call(s.mod.token, 'POST', `/moderation/submissions/${reviewId}/decision`, { decision: 'changes_requested' })).status, 422);
   await call(s.mod.token, 'POST', `/moderation/submissions/${reviewId}/decision`, { decision: 'changes_requested', comment: 'Trang 3 đang giảng đạo lý.' });
   const mine = (await call(s.token, 'GET', '/listings/mine')).body.data.listings[0];
   assert.equal(mine.status, 'changes_requested');
   assert.equal(mine.lastDecision.comment, 'Trang 3 đang giảng đạo lý.');
+  assert.deepEqual(
+    mine.lastDecision.pageComments.map((p) => [p.pageOrder, p.comment]),
+    [[pages[0].pageOrder, 'Mở bài tốt.'], [pages[1].pageOrder, 'Câu thoại hơi dài.']],
+  );
 });
 
 test('ban dang ban co giong doc: sinh lai bang ten chung; Specialist chi nhan duyet khi doc xong; Cho hien badge', { skip }, async () => {
