@@ -453,16 +453,18 @@ const verifyEmail = async (rawToken, userId) => {
  * email nao da dang ky). Loi gui mail chi ghi log.
  */
 const forgotPassword = async ({ email }) => {
-  const user = await prisma.user.findFirst({ where: { email: { equals: email.trim(), mode: 'insensitive' }, isActive: true, deletedAt: null } });
-  if (user) {
-    try {
-      const rawToken = await tokenService.generatePasswordResetToken(user.id);
-      await emailService.sendPasswordResetEmail(user.email, rawToken, user.fullName || user.username);
-    } catch (error) {
-      console.error('[auth] gui ma khoi phuc that bai:', error.message);
-    }
+  const user = await prisma.user.findFirst({ where: { email: { equals: email.trim(), mode: 'insensitive' }, deletedAt: null } });
+  // Bao thang (2026-12-23): man dang ky cung da bao email trung nen giau o day khong chan duoc viec do email.
+  if (!user) throw ApiError.notFound('Email này chưa được đăng ký tài khoản.');
+  if (!user.isActive) throw ApiError.forbidden('Tài khoản này đang bị khoá, ba mẹ liên hệ hỗ trợ nhé.');
+  const rawToken = await tokenService.generatePasswordResetToken(user.id);
+  try {
+    await emailService.sendPasswordResetEmail(user.email, rawToken, user.fullName || user.username);
+  } catch (error) {
+    console.error('[auth] gui ma khoi phuc that bai:', error.message);
+    throw new ApiError(StatusCodes.BAD_GATEWAY, 'Chưa gửi được email, ba mẹ thử lại nhé.');
   }
-  return { message: 'Nếu email đã đăng ký, mã khôi phục sẽ được gửi trong ít phút.' };
+  return { message: 'Đã gửi mã khôi phục tới email của ba mẹ.' };
 };
 
 /** Dat lai mat khau bang ma trong email -> moi phien dang nhap cu bi thu hoi. */
