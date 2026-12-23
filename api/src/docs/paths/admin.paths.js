@@ -23,7 +23,7 @@ export default {
     post: {
       tags: ['Payments'],
       summary: '[Parent] Yêu cầu hoàn tiền',
-      description: 'Trong `market.refund_window_days` (mặc định 3) ngày kể từ lúc trả. Chỉ cho truyện mua trên chợ: gói credit không hoàn (422). Đã gửi → 409; quá hạn / 0đ → 422. Doanh thu người bán của mục này được giữ lại tới khi Admin quyết.',
+      description: 'Trong `market.refund_window_days` (mặc định 3) ngày kể từ lúc trả. Chỉ cho truyện mua trên chợ: gói credit không hoàn (422). Đã gửi → 409; quá hạn / 0đ → 422. Doanh thu của mục đã mở khoá (vd Admin "Tua thời gian" chạy chu kỳ sớm) cũng tính là hết hạn: `reason = expired`, `deadline` = lúc mở khoá. Doanh thu người bán của mục này được giữ lại tới khi Admin quyết.',
       security: bearer,
       parameters: [path('itemId')],
       requestBody: json(obj({ reason: { type: 'string', minLength: 10 } }, ['reason'])),

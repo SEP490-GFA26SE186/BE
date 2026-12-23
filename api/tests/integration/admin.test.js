@@ -192,13 +192,31 @@ test('hoan tien truyen: doanh thu da mo khoa va nguoi ban da rut het -> duyet bi
   await earnings.releaseDueEarnings(prisma, new Date(Date.now() + 4 * 86_400_000), { userId: seller.user.id });
   // Gia lap nguoi ban da rut: so du co the rut ve 0 (duong rut that: withdrawals.test.js).
   await prisma.wallet.update({ where: { userId: seller.user.id }, data: { earningAvailableVnd: 0n } });
-  const { refund } = (await call(buyer.token, 'POST', `/payments/order-items/${order.items[0].id}/refund`, { reason: 'Truyện không như mô tả.' })).body.data;
+  // API khong con nhan yeu cau sau khi da mo khoa (test duoi) -> tao thang de kiem luoi an toan luc duyet
+  // (du lieu cu / chay dua giua cron va yeu cau).
+  const refund = await prisma.refundRequest.create({ data: { orderItemId: order.items[0].id, requesterId: buyer.user.id, reason: 'Truyện không như mô tả.' } });
   const res = await call(admin.token, 'POST', `/admin/refunds/${refund.id}/decision`, { approve: true, bankTransactionRef: 'FT1' });
   assert.equal(res.status, 422, JSON.stringify(res.body));
   assert.match(res.body.message, /đã rút phần doanh thu/);
   assert.equal((await prisma.refundRequest.findUnique({ where: { id: refund.id } })).status, 'pending');
   assert.equal((await prisma.orderItem.findUnique({ where: { id: order.items[0].id } })).status, 'active');
   assert.equal((await prisma.entitlement.findFirst({ where: { parentId: buyer.user.id, listingId: listing.id } })).revokedAt, null);
+});
+
+test('hoan tien truyen: doanh thu da mo khoa som (tua thoi gian) -> het han hoan ngay, du chua qua paidAt + han', { skip }, async () => {
+  const { seller, listing } = await publishedListing(21000);
+  const buyer = await withPlan('FREE');
+  const order = await buy(buyer, listingItem(listing, 21000));
+  const itemId = order.items[0].id;
+  const rowOf = async () => (await call(buyer.token, 'GET', '/payments/orders')).body.data.orders.find((o) => o.id === order.id).items[0];
+  assert.equal((await rowOf()).refundable, true, 'vua mua: con han');
+  await earnings.releaseDueEarnings(prisma, new Date(Date.now() + 4 * 86_400_000), { userId: seller.user.id });
+  const row = await rowOf();
+  assert.deepEqual([row.refundable, row.reason], [false, 'expired']);
+  assert.ok(new Date(row.deadline) <= new Date(), 'deadline = luc mo khoa');
+  const res = await call(buyer.token, 'POST', `/payments/order-items/${itemId}/refund`, { reason: 'Truyện không như mô tả.' });
+  assert.equal(res.status, 422, JSON.stringify(res.body));
+  assert.equal(await prisma.refundRequest.count({ where: { orderItemId: itemId } }), 0);
 });
 
 test('goi credit khong hoan tien: refundable false + yeu cau -> 422; credit va quyen Gia dinh giu nguyen', { skip }, async () => {

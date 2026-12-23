@@ -28,14 +28,30 @@ const ITEM_INCLUDE = {
   refundRequest: true,
 };
 
-/** Item co the yeu cau hoan: truyen (goi credit khong hoan), don da tra, gia > 0, chua hoan, chua co yeu cau, con trong han. */
-function refundableState(order, item, windowDays, now) {
+/**
+ * Item co the yeu cau hoan: truyen (goi credit khong hoan), don da tra, gia > 0, chua hoan, chua co yeu cau, con trong han.
+ * `releasedAt`: luc doanh thu cua item da mo khoa (earning_release) -> het han hoan tu luc do, ke ca khi chua toi
+ * paidAt + windowDays. Gio that khong xay ra (giu doanh thu >= han hoan); chi khi Admin "Tua thoi gian" mo khoa som,
+ * de nguoi ban khong rut xong roi nguoi mua van hoan duoc.
+ */
+function refundableState(order, item, windowDays, now, releasedAt = null) {
   if (item.refundRequest) return { refundable: false, reason: 'requested' };
   if (item.status === 'refunded') return { refundable: false, reason: 'refunded' };
   if (item.itemType === 'plan') return { refundable: false, reason: 'plan' };
   if (order.status !== 'paid' || !(Number(item.unitPriceVnd) > 0)) return { refundable: false, reason: 'not_paid' };
   const deadline = new Date(order.paidAt.getTime() + windowDays * DAY_MS);
+  if (releasedAt && releasedAt < deadline) return { refundable: false, reason: 'expired', deadline: releasedAt };
   return now <= deadline ? { refundable: true, deadline } : { refundable: false, reason: 'expired', deadline };
+}
+
+/** orderItemId -> thoi diem doanh thu da mo khoa (dong earning_release trong so cai). */
+async function releasedAtByItem(db, itemIds) {
+  if (!itemIds.length) return new Map();
+  const rows = await db.walletLedger.findMany({
+    where: { idempotencyKey: { in: itemIds.map(releaseKey) } },
+    select: { refId: true, createdAt: true },
+  });
+  return new Map(rows.map((r) => [r.refId, r.createdAt]));
 }
 
 const formatRefund = (r) =>
@@ -60,6 +76,7 @@ export async function listMyOrders(user, { now = new Date() } = {}) {
     }),
     refundWindowDays(),
   ]);
+  const releasedAt = await releasedAtByItem(prisma, orders.flatMap((o) => o.items.map((i) => i.id)));
   // Truyen: ban dang giu quyen doc co the da len phien ban moi (promoteVersion) -> Web ghep voi gia sach / Cho
   // theo currentListingId; anh bia lay theo ban hien tai.
   const listingIds = [...new Set(orders.flatMap((o) => o.items.map((i) => i.listingId)).filter(Boolean))];
@@ -90,7 +107,7 @@ export async function listMyOrders(user, { now = new Date() } = {}) {
         unitPriceVnd: vnd(i.unitPriceVnd),
         status: i.status,
         refund: formatRefund(i.refundRequest),
-        ...refundableState(o, i, windowDays, now),
+        ...refundableState(o, i, windowDays, now, releasedAt.get(i.id)),
       })),
     })),
   };
@@ -100,7 +117,8 @@ export async function listMyOrders(user, { now = new Date() } = {}) {
 export async function requestRefund(user, orderItemId, { reason }, { now = new Date() } = {}) {
   const item = await prisma.orderItem.findUnique({ where: { id: orderItemId }, include: { ...ITEM_INCLUDE, order: true } });
   if (!item || item.order.buyerId !== user.id) throw ApiError.notFound('Không tìm thấy giao dịch.');
-  const state = refundableState(item.order, item, await refundWindowDays(), now);
+  const released = (await releasedAtByItem(prisma, [item.id])).get(item.id);
+  const state = refundableState(item.order, item, await refundWindowDays(), now, released);
   if (!state.refundable) {
     const messages = {
       requested: 'Ba mẹ đã gửi yêu cầu hoàn tiền cho giao dịch này.',
