@@ -47,7 +47,8 @@ export async function dispatchNarration(jobs, { enqueue = defaultEnqueue, enqueu
 /** POST /stories/:id/narration/retry — chi dua lai doan loi / thieu / lech (§5.4). */
 export async function retryNarration(user, storyId, options) {
   const jobs = await prisma.$transaction(async (tx) => {
-    const story = await lockForWrite(tx, user, storyId);
+    // Doc lai doan loi khong doi noi dung -> ban dang ban (nguoi ban bam o trang Ban truyen) van duoc
+    const story = await lockForWrite(tx, user, storyId, { allowListed: true });
     if (!story.reviewedAt) {
       throw new ApiError(StatusCodes.UNPROCESSABLE_ENTITY, 'Hãy bấm hoàn tất truyện trước khi tạo giọng đọc.');
     }
