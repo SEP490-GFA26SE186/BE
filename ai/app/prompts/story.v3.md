@@ -1,5 +1,5 @@
 ---
-version: story.v3.1
+version: story.v3.2
 ---
 # Vai trò
 
@@ -46,6 +46,20 @@ Mỗi trang phải phục vụ điểm dừng đứng ngay sau nó:
 $default_page_setup- Các trang sau điểm dừng problem_solving: mạch chính đi theo hướng làm lành, sửa sai, bất kể trẻ
   chọn phương án nào.
 - Các trang khác: tiến triển câu chuyện, gọi tên cảm xúc rõ ràng.
+
+Mạch nối giữa các trang:
+
+- Cả truyện là một mạch kể liên tục: mở đầu (nhân vật, nơi chốn, việc đang làm), sự việc làm nảy
+  sinh cảm xúc, nhân vật thử cách giải quyết, rồi kết. Chia các bước này theo khung trang và điểm
+  dừng ở trên.
+- Từ trang thứ hai, câu đầu của mỗi trang nối tiếp cuối trang trước: tiếp hành động, lời nói hoặc
+  cảm xúc vừa xảy ra. Không mở trang như bắt đầu một truyện khác.
+- Giữ nguyên thời gian, địa điểm và những ai đang có mặt. Muốn đổi thì nói rõ trong lời kể (vd
+  "Chiều hôm đó, ở sân trường..."), và chỉ đổi ở trang đầu của một cảnh mới.
+- Đồ vật, sự việc đã nhắc thì gọi đúng như lần trước. Chuyện gây ra vấn đề ở đầu truyện phải được
+  giải quyết ở cuối truyện.
+- Trang ngay sau một điểm dừng kể tiếp từ đúng lúc câu chuyện tạm dừng; không nhắc tới câu hỏi hay
+  lựa chọn của trẻ.
 
 # Điểm dừng theo kiểu
 

@@ -256,6 +256,51 @@ test('ban dang ban co giong doc: sinh lai bang ten chung; Specialist chi nhan du
   assert.ok(!textOnly.some((i) => i.id === listing.id));
 });
 
+/** Truyen goc bat giong doc, trang 1 khong co ten, cac trang khac co ten; moi doan da doc xong (clip ready). */
+async function sellerWithAudio() {
+  const s = await approvedSeller();
+  const narrationLib = await import('../../src/modules/stories/lib/narration.js');
+  const narrationStore = await import('../../src/modules/stories/stories.narration.store.js');
+  await prisma.story.update({ where: { id: s.story.id }, data: { useTts: true } });
+  const first = [...s.story.pages].sort((x, y) => x.pageOrder - y.pageOrder)[0];
+  await prisma.storyPage.update({ where: { id: first.id }, data: { contentText: 'Trời hôm nay thật đẹp.' } });
+  const src = await prisma.story.findUniqueOrThrow({ where: { id: s.story.id }, include: narrationStore.NARRATION_STORY_INCLUDE });
+  const voice = await narrationStore.loadVoice(prisma, src.voice);
+  const segments = narrationLib.narrationSegments(src);
+  await prisma.narrationClip.createMany({
+    data: segments.map((seg, i) => ({
+      storyId: src.id, segment: seg.segment, fingerprint: narrationLib.fingerprintOf(seg.text, voice),
+      status: 'ready', audioKey: `stories/${src.id}/audio/goc-${i}.mp3`, durationSeconds: 2,
+    })),
+  });
+  return { ...s, segments };
+}
+
+test('dang ban lan dau: giu nguyen ten -> dung lai toan bo giong doc cua truyen goc, khong doc lai', { skip }, async () => {
+  const s = await sellerWithAudio();
+  const publishing = await import('../../src/modules/publishing/publishing.service.js');
+  const batches = [];
+  const { listing } = await publishing.createListing(s.user, listingBody(s, { aliases: [] }), { enqueue: async (jobs) => batches.push(jobs) });
+  assert.equal(batches.flat().length, 0, 'khong doan nao phai doc lai');
+  assert.equal(listing.narration.complete, true);
+  const clips = await prisma.narrationClip.findMany({ where: { storyId: listing.publishedStoryId } });
+  assert.equal(clips.length, s.segments.length);
+  assert.ok(clips.every((c) => c.status === 'ready' && c.audioKey.includes(`/${s.story.id}/audio/goc-`)), 'dung chung file audio cua truyen goc');
+});
+
+test('dang ban lan dau: doi ten -> chi doc lai doan co ten, doan khong co ten dung lai', { skip }, async () => {
+  const s = await sellerWithAudio();
+  const publishing = await import('../../src/modules/publishing/publishing.service.js');
+  const batches = [];
+  const { listing } = await publishing.createListing(s.user, listingBody(s), { enqueue: async (jobs) => batches.push(jobs) });
+  const named = s.segments.filter((seg) => /Bin|Bà/.test(seg.text)).length;
+  assert.ok(named > 0 && named < s.segments.length);
+  assert.equal(batches.flat().length, named, 'doan co ten that phai doc lai bang ten chung');
+  assert.equal(listing.narration.ready, s.segments.length - named);
+  const reused = await prisma.narrationClip.findMany({ where: { storyId: listing.publishedStoryId, status: 'ready' } });
+  assert.ok(reused.every((c) => c.audioKey.includes(`/${s.story.id}/audio/goc-`)));
+});
+
 test('dang ban: anh bia theo canh da chon -> listings.cover_image_key + cover_scene_id cua ban sao', { skip }, async () => {
   const s = await approvedSeller();
   const first = await prisma.storyScene.findFirstOrThrow({ where: { storyId: s.story.id }, orderBy: { sceneOrder: 'asc' } });

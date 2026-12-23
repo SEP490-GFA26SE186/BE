@@ -17,17 +17,18 @@ import {
   reviewProgress,
   validPriceVnd,
 } from './lib/publish.js';
+import { diffStories, versionNoOf } from './publishing.versions.js';
 import { DECISIONS_BY_REVIEW_TYPE, LISTING_STATUS_BY_DECISION } from '../monitoring/lib/monitoring.js';
 import { closeOpenReports, issueStrikeTx } from '../monitoring/monitoring.service.js';
 
 const TX = { timeout: 20000 };
-const unprocessable = (message, errors = []) => new ApiError(StatusCodes.UNPROCESSABLE_ENTITY, message, errors);
+export const unprocessable = (message, errors = []) => new ApiError(StatusCodes.UNPROCESSABLE_ENTITY, message, errors);
 const vnd = (v) => (v == null ? null : Number(v));
 
 const formatSeller = (s) =>
   s && { userId: s.userId, displayName: s.displayName, bio: s.bio, expertise: s.expertise, status: s.status, reviewedAt: s.reviewedAt, createdAt: s.createdAt };
 
-const formatListing = (l) => ({
+export const formatListing = (l) => ({
   id: l.id,
   title: l.title,
   description: l.description,
@@ -38,7 +39,13 @@ const formatListing = (l) => ({
   cover: formatCover(l.publishedStory ?? {}, { imageKey: l.coverImageKey }),
   publishedStoryId: l.publishedStoryId,
   sourceStoryId: l.publishedStory?.sourceStoryId ?? null,
-  previousListingId: l.previousListingId ?? null, // phien ban moi thay cho listing nay khi duoc duyet
+  // Ten truyen rieng goc (nguoi ban nhan ra truyen can sua); null khi truyen goc da xoa.
+  sourceStoryTitle: l.publishedStory?.sourceStory && !l.publishedStory.sourceStory.deletedAt ? l.publishedStory.sourceStory.title : null,
+  previousListingId: l.previousListingId ?? null, // phien ban truoc trong chuoi (ban song song)
+  versionNo: l.versionNo ?? 1,
+  purchaseCount: (l.purchaseCount ?? 0) + (l.freeClaimCount ?? 0), // luot mua + nhan mien phi cua rieng phien ban nay
+  ratingAvg: l.ratingAvg == null ? null : Number(l.ratingAvg),
+  ratingCount: l.ratingCount ?? 0,
   submittedAt: l.submittedAt,
   publishedAt: l.publishedAt,
   lastDecision: l.moderationReviews?.[0] ? formatDecision(l.moderationReviews[0]) : null,
@@ -54,8 +61,8 @@ const formatDecision = (r) => ({
     .sort((a, b) => (a.pageOrder ?? 0) - (b.pageOrder ?? 0)),
 });
 
-const LISTING_INCLUDE = {
-  publishedStory: { select: { sourceStoryId: true, useTts: true, ...COVER_SELECT } },
+export const LISTING_INCLUDE = {
+  publishedStory: { select: { sourceStoryId: true, useTts: true, sourceStory: { select: { title: true, deletedAt: true } }, ...COVER_SELECT } },
   moderationReviews: {
     where: { decidedAt: { not: null } },
     orderBy: { decidedAt: 'desc' },
@@ -136,24 +143,82 @@ export async function decideSeller(moderator, userId, { approve }) {
  * token khong co / bo trong -> giu ten nhan vat goc (resolveAliases).
  * priceVnd: 0 = mien phi (don 0d) hoac 5.000-500.000, boi 1.000 (validPriceVnd).
  * Truyen rieng da hoan tat -> ban sao `published` + listing `submitted` + luot duyet.
- * Ban rieng bat giong doc -> ban sao cung bat va SINH LAI giong doc theo ten trong ban dang ban (ten co the da doi). Phien ban moi (previousListingId) dung lai audio cua ban dang ban o doan chu khong doi
- * (reuseNarration), chi doc lai doan da sua. Specialist chi nhan duyet khi giong doc xong (claimReview).
+ * Ban rieng bat giong doc -> ban sao cung bat va SINH LAI giong doc theo ten trong ban dang ban (ten co the da doi).
+ * Phien ban moi: publishing.drafts.service.js. Specialist chi nhan duyet khi giong doc xong (claimReview).
  */
-export async function createListing(user, body, narrationOptions, { previousListingId = null } = {}) {
+/** Nguoi ban da duyet + tai khoan Gia dinh + gia hop le (dung chung dang ban lan dau va phien ban moi). */
+export async function assertCanList(user, priceVnd) {
   const seller = await prisma.sellerProfile.findUnique({ where: { userId: user.id } });
   if (seller?.status !== 'approved') throw ApiError.forbidden('Ba mẹ cần được duyệt hồ sơ người bán trước khi đăng bán.');
   if (!(await canSell(user.id))) throw unprocessable(NOT_FAMILY);
+  if (!validPriceVnd(priceVnd)) throw unprocessable(PRICE_RULE_MESSAGE);
+}
 
-  if (!validPriceVnd(body.priceVnd)) throw unprocessable(PRICE_RULE_MESSAGE);
+/** Truyen kem noi dung de chep (createListing, ban nhap phien ban). */
+export const COPY_SOURCE_INCLUDE = {
+  scenes: true, pages: true, checkpoints: { include: { options: true } }, aiRequests: { select: { id: true }, take: 1 },
+  storyCharacters: { include: { character: { select: { name: true } } } },
+};
+
+/**
+ * Chep canh (tranh ready dung chung imageKey), anh bia, trang, diem dung tu `source` (COPY_SOURCE_INCLUDE) sang truyen
+ * `copyId` vua tao. Giu truy vet cham diem; reviewedOk* la soat rieng cua tung ban, khong chep.
+ */
+export async function copyStoryContent(tx, source, copyId) {
+  const sceneId = new Map();
+  for (const s of source.scenes) {
+    const ready = s.imageStatus === 'ready' && s.imageKey;
+    const created = await tx.storyScene.create({ data: { storyId: copyId, sceneOrder: s.sceneOrder, description: s.description, imageKey: ready ? s.imageKey : null, imageStatus: ready ? 'ready' : 'none' } });
+    sceneId.set(s.id, created.id);
+  }
+  if (source.coverSceneId && sceneId.has(source.coverSceneId)) {
+    await tx.story.update({ where: { id: copyId }, data: { coverSceneId: sceneId.get(source.coverSceneId) } });
+  }
+  const pageId = new Map();
+  for (const p of source.pages) {
+    const created = await tx.storyPage.create({
+      data: { storyId: copyId, pageOrder: p.pageOrder, sceneId: sceneId.get(p.sceneId), contentText: p.contentText, origin: p.origin },
+    });
+    pageId.set(p.id, created.id);
+  }
+  for (const c of source.checkpoints) {
+    await tx.storyCheckpoint.create({
+      data: {
+        storyId: copyId,
+        afterPageId: pageId.get(c.afterPageId),
+        type: c.type,
+        targetToken: c.targetToken,
+        question: c.question,
+        answerEmotion: c.answerEmotion,
+        hint: c.hint,
+        origin: c.origin,
+        subSkillId: c.subSkillId,
+        templateVersionId: c.templateVersionId,
+        scored: c.scored,
+        excluded: c.excluded,
+        excludedReason: c.excludedReason,
+        excludedBy: c.excludedBy,
+        excludedAt: c.excludedAt,
+        options: { create: c.options.map((o) => ({ optionOrder: o.optionOrder, text: o.text, role: o.role, isCorrect: o.isCorrect, feedback: o.feedback })) },
+      },
+    });
+  }
+}
+
+export async function createListing(user, body, narrationOptions) {
+  await assertCanList(user, body.priceVnd);
 
   const story = await prisma.story.findFirst({
     where: { id: body.storyId, ownerId: user.id, kind: 'private', deletedAt: null },
-    include: {
-      scenes: true, pages: true, checkpoints: { include: { options: true } }, aiRequests: { select: { id: true }, take: 1 },
-      storyCharacters: { include: { character: { select: { name: true } } } },
-    },
+    include: COPY_SOURCE_INCLUDE,
   });
   if (!story) throw ApiError.notFound('Không tìm thấy truyện.');
+  // Mot truyen goc chi co mot chuoi dang ban; da co ban dang ban / cho duyet thi phai cap nhat phien ban.
+  const existing = await prisma.listing.findFirst({
+    where: { sellerId: user.id, status: { in: ACTIVE_LISTING }, publishedStory: { sourceStoryId: story.id } },
+    select: { id: true },
+  });
+  if (existing) throw new ApiError(StatusCodes.CONFLICT, 'Truyện này đang bán hoặc đang chờ duyệt — hãy cập nhật phiên bản ở trang Bán truyện.');
   if (!story.reviewedAt) throw unprocessable('Hãy bấm hoàn tất truyện trước khi đăng bán.');
   const gaps = findReviewGaps({ pages: story.pages, checkpoints: story.checkpoints });
   if (gaps.length) throw unprocessable('Truyện còn chỗ chưa viết xong.', gaps);
@@ -183,53 +248,14 @@ export async function createListing(user, body, narrationOptions, { previousList
         entry: story.entry,
         scored: story.scored,
         useAiImage: story.useAiImage, // tranh ve tu mo ta ngoai hinh, khong co ten -> theo sang ban dang ban
-        useTts: story.useTts, // theo lua chon cua tac gia; audio sinh lai bang ten chung ben duoi
+        useTts: story.useTts, // theo lua chon cua tac gia; doan nao khac chu (doi ten) thi doc lai ben duoi
         voice: story.voice, // giong tac gia chon
         status: 'ready',
         reviewedAt: new Date(),
         storyCharacters: { create: story.storyCharacters.map((c) => ({ token: c.token, aliasName: aliasOf.get(c.token), isMain: c.isMain })) },
       },
     });
-    const sceneId = new Map();
-    for (const s of story.scenes) {
-      const ready = s.imageStatus === 'ready' && s.imageKey;
-      const created = await tx.storyScene.create({ data: { storyId: copy.id, sceneOrder: s.sceneOrder, description: s.description, imageKey: ready ? s.imageKey : null, imageStatus: ready ? 'ready' : 'none' } });
-      sceneId.set(s.id, created.id);
-    }
-    // Anh bia theo truyen goc: canh da chon -> canh tuong ung cua ban sao.
-    if (story.coverSceneId && sceneId.has(story.coverSceneId)) {
-      await tx.story.update({ where: { id: copy.id }, data: { coverSceneId: sceneId.get(story.coverSceneId) } });
-    }
-    const pageId = new Map();
-    for (const p of story.pages) {
-      const created = await tx.storyPage.create({
-        data: { storyId: copy.id, pageOrder: p.pageOrder, sceneId: sceneId.get(p.sceneId), contentText: p.contentText, origin: p.origin },
-      });
-      pageId.set(p.id, created.id);
-    }
-    for (const c of story.checkpoints) {
-      await tx.storyCheckpoint.create({
-        data: {
-          storyId: copy.id,
-          afterPageId: pageId.get(c.afterPageId),
-          type: c.type,
-          targetToken: c.targetToken,
-          question: c.question,
-          answerEmotion: c.answerEmotion,
-          hint: c.hint,
-          origin: c.origin,
-          // Giu truy vet cham diem cua nguon; reviewedOk* la soat rieng cua tung ban, khong chep.
-          subSkillId: c.subSkillId,
-          templateVersionId: c.templateVersionId,
-          scored: c.scored,
-          excluded: c.excluded,
-          excludedReason: c.excludedReason,
-          excludedBy: c.excludedBy,
-          excludedAt: c.excludedAt,
-          options: { create: c.options.map((o) => ({ optionOrder: o.optionOrder, text: o.text, role: o.role, isCorrect: o.isCorrect, feedback: o.feedback })) },
-        },
-      });
-    }
+    await copyStoryContent(tx, story, copy.id);
     const created = await tx.listing.create({
       data: {
         sellerId: user.id,
@@ -240,86 +266,30 @@ export async function createListing(user, body, narrationOptions, { previousList
         priceVnd: BigInt(body.priceVnd),
         status: 'submitted',
         hasAiContent: story.length !== 'custom' || story.aiRequests.length > 0,
-        previousListingId,
       },
     });
     await tx.moderationReview.create({ data: { listingId: created.id, reviewType: 'submission' } });
-    if (previousListingId && story.useTts) {
-      const live = await tx.listing.findUniqueOrThrow({ where: { id: previousListingId }, select: { publishedStoryId: true } });
-      await reuseNarration(tx, copy.id, live.publishedStoryId, await loadVoice(tx, story.voice));
-    }
+    // Dung lai audio cua truyen goc: doan nao chu da thay ten giong het (giu ten / doan khong co ten) thi chep clip
+    // ready, chi doan khac moi doc lai. Doi ten -> van tay khac -> doc lai, ban dang ban khong mang ten that.
+    if (story.useTts) await reuseNarration(tx, copy.id, story.id, await loadVoice(tx, story.voice));
     return {
       listing: await tx.listing.findUniqueOrThrow({ where: { id: created.id }, include: LISTING_INCLUDE }),
       jobs: await prepareNarration(tx, copy.id),
     };
   }, TX);
   await dispatchNarration(jobs, narrationOptions); // Redis loi -> clip failed, nguoi ban bam thu lai
-  return { listing: await withNarration(formatListing(listing)) };
+  return { listing: await withNarration(formatListing({ ...listing, versionNo: await versionNoOf(prisma, listing) })) };
 }
 
 // ---------------------------------------------------------------------------
 // Phien ban (phieu dang ky: "manage published versions")
 // ---------------------------------------------------------------------------
 
-const PENDING_VERSION = ['submitted', 'in_review'];
-
-/**
- * POST /listings/:listingId/versions { storyId?, title, description?, priceVnd, aliases } — dang phien ban moi
- * cua truyen DANG BAN. Ban dang ban van ban binh thuong trong luc phien ban moi cho duyet. `storyId` mac dinh
- * la truyen rieng goc (nguoi ban sua truyen goc roi cap nhat). Moi luc mot phien ban cho duyet.
- */
-export async function createListingVersion(user, listingId, body, narrationOptions) {
-  const live = await prisma.listing.findFirst({
-    where: { id: listingId, sellerId: user.id },
-    include: { publishedStory: { select: { sourceStoryId: true } } },
-  });
-  if (!live) throw ApiError.notFound('Không tìm thấy truyện đang bán.');
-  if (live.status !== 'published') throw new ApiError(StatusCodes.CONFLICT, 'Chỉ cập nhật phiên bản cho truyện đang bán.');
-  const pending = await prisma.listing.findFirst({ where: { previousListingId: live.id, status: { in: PENDING_VERSION } }, select: { id: true } });
-  if (pending) throw new ApiError(StatusCodes.CONFLICT, 'Truyện này đang có một phiên bản mới chờ duyệt.');
-  const storyId = body.storyId ?? live.publishedStory.sourceStoryId;
-  if (!storyId) throw unprocessable('Chọn truyện dùng cho phiên bản mới.');
-  return createListing(user, { ...body, storyId }, narrationOptions, { previousListingId: live.id });
-}
-
-/**
- * Phien ban moi duoc duyet -> thay ban cu: quyen doc, danh gia, bo dem chuyen sang ban moi; gia sach cua be
- * doi sang ban moi; ban cu `archived` (het hien tren cho). Lich su doc / diem EQ giu tren truyen cu.
- */
-async function promoteVersion(tx, listing) {
-  const prev = await tx.listing.findUnique({ where: { id: listing.previousListingId } });
-  if (!prev || prev.status !== 'published') return; // decide da chan ban truoc dang tam go / da go
-  await tx.entitlement.updateMany({ where: { listingId: prev.id }, data: { listingId: listing.id } });
-  await tx.productReview.updateMany({ where: { listingId: prev.id }, data: { listingId: listing.id } });
-  await tx.bookshelfItem.updateMany({ where: { storyId: prev.publishedStoryId }, data: { storyId: listing.publishedStoryId } });
-  await tx.listing.update({
-    where: { id: listing.id },
-    data: {
-      purchaseCount: { increment: prev.purchaseCount },
-      freeClaimCount: { increment: prev.freeClaimCount },
-      ratingAvg: prev.ratingAvg,
-      ratingCount: prev.ratingCount,
-    },
-  });
-  // Luot kiem tra ngau nhien dang mo cua ban cu (ban cu dang ban nen chi co the la random_audit) chuyen sang
-  // ban moi: ban cu archived thi hang doi an no, de lai se treo mai.
-  await tx.moderationReview.updateMany({ where: { listingId: prev.id, decidedAt: null }, data: { listingId: listing.id } });
-  await tx.listing.update({ where: { id: prev.id }, data: { status: 'archived' } });
-}
-
-/** Phien ban dang ban hien tai cua mot listing (di theo chuoi previous_listing_id ve phia moi nhat). */
-export async function currentVersion(db, listingId) {
-  let current = await db.listing.findUnique({ where: { id: listingId } });
-  for (let i = 0; current && i < 20; i += 1) {
-    const next = await db.listing.findFirst({ where: { previousListingId: current.id, status: { in: ['published', 'suspended'] } } });
-    if (!next) break;
-    current = next;
-  }
-  return current;
-}
+// Listing "con hieu luc" cua mot chuoi: dang ban / tam go / cho duyet. Dung cho chan dang trung va "ban moi nhat".
+export const ACTIVE_LISTING = ['published', 'suspended', 'submitted', 'in_review'];
 
 /** Tien do giong doc cua ban dang ban (nguoi ban + Specialist thay; Specialist chi duyet khi xong). */
-async function withNarration(listing) {
+export async function withNarration(listing) {
   if (!listing.hasNarration) return { ...listing, narration: null };
   const check = await loadReadiness(prisma, listing.publishedStoryId);
   return { ...listing, narration: check?.narration ?? null };
@@ -327,7 +297,8 @@ async function withNarration(listing) {
 
 export async function getMyListings(user) {
   const rows = await prisma.listing.findMany({ where: { sellerId: user.id }, orderBy: { submittedAt: 'desc' }, include: LISTING_INCLUDE });
-  return Promise.all(rows.map((r) => withNarration(formatListing(r))));
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  return Promise.all(rows.map(async (r) => withNarration(formatListing({ ...r, versionNo: await versionNoOf(prisma, r, byId) }))));
 }
 
 // ---------------------------------------------------------------------------
@@ -346,6 +317,7 @@ export async function getQueue(moderator, { now = new Date() } = {}) {
       listing: {
         include: {
           seller: { select: { displayName: true } },
+          previousListing: { select: { id: true, title: true, status: true, purchaseCount: true, previousListingId: true, priceVnd: true, description: true, publishedStoryId: true } },
           publishedStory: { select: { length: true, useTts: true, topic: { select: { title: true, skill: { select: { caselCode: true } } } }, _count: { select: { pages: true } } } },
           _count: { select: { contentReports: { where: { status: 'open' } } } },
         },
@@ -357,8 +329,27 @@ export async function getQueue(moderator, { now = new Date() } = {}) {
   for (const r of rows) {
     if (r.listing.publishedStory.useTts) narrationOf.set(r.id, (await loadReadiness(prisma, r.listing.publishedStoryId))?.narration ?? null);
   }
+  const versionOf = new Map();
+  const changesOf = new Map();
+  for (const r of rows) {
+    const prev = r.listing.previousListing;
+    if (!prev) continue;
+    versionOf.set(r.id, await versionNoOf(prisma, r.listing));
+    changesOf.set(r.id, {
+      ...(await diffStories(prisma, prev.publishedStoryId, r.listing.publishedStoryId)).summary,
+      previousPriceVnd: vnd(prev.priceVnd),
+      descriptionChanged: (prev.description ?? '') !== (r.listing.description ?? ''),
+    });
+  }
   return rows.map((r) => ({
     reviewId: r.id,
+    // Phien ban cap nhat (luot nop ban co ban truoc): Web tach tab rieng cho Specialist.
+    versionNo: versionOf.get(r.id) ?? 1,
+    previousVersion: r.listing.previousListing
+      ? { listingId: r.listing.previousListing.id, title: r.listing.previousListing.title, status: r.listing.previousListing.status, purchaseCount: r.listing.previousListing.purchaseCount }
+      : null,
+    // Tom tat thay doi so voi ban truoc: { edited, added, removed, unchanged, changed, previousPriceVnd, descriptionChanged }
+    changes: changesOf.get(r.id) ?? null,
     hasNarration: r.listing.publishedStory.useTts,
     narration: narrationOf.get(r.id) ?? null,
     reviewType: r.reviewType,
@@ -465,11 +456,44 @@ export async function getReview(moderator, reviewId, { now = new Date() } = {}) 
       claimedByMe: review.moderatorId === moderator.id && review.claimExpiresAt > now,
       claimExpiresAt: review.claimExpiresAt,
     },
-    listing: formatListing({ ...review.listing, publishedStory: { sourceStoryId: null } }),
+    listing: formatListing({ ...review.listing, publishedStory: { sourceStoryId: null }, versionNo: await versionNoOf(prisma, review.listing) }),
     seller: review.listing.seller.displayName,
     story: detail,
+    previous: await previousVersionFor(review.listing),
     pageViews: review.pageViews.map((v) => ({ pageId: v.pageId, viewedAt: v.viewedAt, comment: v.comment })),
     progress: reviewProgress(detail.pages.map((p) => p.id), review.pageViews.map((v) => v.pageId)),
+  };
+}
+
+/**
+ * Phien ban truoc cua listing dang duyet (de Specialist so sanh): ten, gia, mo ta, chu tung trang (dang token,
+ * kem ten nhan vat cua ban do de Web thay ten) + diff tung trang. null khi la ban goc.
+ */
+async function previousVersionFor(listing) {
+  if (!listing.previousListingId) return null;
+  const prev = await prisma.listing.findUnique({
+    where: { id: listing.previousListingId },
+    include: {
+      publishedStory: {
+        select: {
+          pages: { select: { id: true, pageOrder: true, contentText: true }, orderBy: { pageOrder: 'asc' } },
+          storyCharacters: { select: { token: true, aliasName: true } },
+        },
+      },
+    },
+  });
+  if (!prev) return null;
+  return {
+    listingId: prev.id,
+    title: prev.title,
+    description: prev.description,
+    priceVnd: vnd(prev.priceVnd),
+    status: prev.status,
+    versionNo: await versionNoOf(prisma, prev),
+    pages: prev.publishedStory.pages,
+    characters: prev.publishedStory.storyCharacters.map((c) => ({ token: c.token, name: c.aliasName })),
+    // Tung trang cua ban dang duyet: unchanged | edited | added | removed (+ chu cu), theo thu tu ban moi.
+    diff: await diffStories(prisma, prev.publishedStoryId, listing.publishedStoryId),
   };
 }
 
@@ -518,9 +542,7 @@ export async function decide(moderator, reviewId, body, { now = new Date() } = {
       where: { id: review.listingId },
       data: { status: LISTING_STATUS_BY_DECISION[body.decision], ...(body.decision === 'approved' && !review.listing.publishedAt && { publishedAt: now }) },
     });
-    if (body.decision === 'approved' && review.reviewType === 'submission' && review.listing.previousListingId) {
-      await promoteVersion(tx, review.listing);
-    }
+    // Phien ban moi duoc duyet chi them mot ban dang ban; ban truoc van ban, quyen doc / danh gia giu nguyen (createListingVersion).
     if (review.reviewType !== 'submission') await closeOpenReports(tx, moderator.id, review.listingId, body.decision, now);
     const strikeSource = body.decision === 'taken_down' ? 'takedown' : body.decision === 'rejected' && body.issueStrike ? 'rejection' : null;
     if (strikeSource) {
@@ -540,6 +562,6 @@ export async function decide(moderator, reviewId, body, { now = new Date() } = {
 
 export default {
   getMySeller, applySeller, updateMySeller, listSellerApplications, decideSeller,
-  createListing, createListingVersion, getMyListings,
+  createListing, getMyListings,
   getQueue, claimReview, getReview, viewPage, decide,
 };

@@ -158,7 +158,7 @@ Quy ước:
   chọn, hệ thống không phân biệt được tên thật / biệt danh nên không chặn — `resolveAliases`).
 - **Bản published** (`createListing` trong `publishing.service.js`, luật ở `publishing/lib/publish.js`):
   bản sao bỏ chuyện thật — bỏ `situation`, `moment_summary`, `seed_event` (giữ `entry`, `scored`); tên nhân vật
-  đổi tuỳ chọn (bỏ trống = giữ tên gốc); giọng đọc theo lựa chọn tác giả nhưng **sinh lại** theo tên trong bản đăng bán; tranh cảnh đã `ready` được chép theo (dùng chung `imageKey`); giữ truy
+  đổi tuỳ chọn (bỏ trống = giữ tên gốc); giọng đọc theo lựa chọn tác giả, **dùng lại** audio của truyện gốc cho đoạn có chữ (đã thay tên) giống hệt (`reuseNarration`, file dùng chung), đoạn đổi tên thì sinh lại theo tên trong bản đăng bán; tranh cảnh đã `ready` được chép theo (dùng chung `imageKey`); giữ truy
   vết chấm (`subSkillId`, `templateVersionId`, `scored`, `excluded*`). Specialist chỉ `approved` khi đã
   xem 100% trang (`review_page_views`; checklist sư phạm chỉ kiểm trên Web, không gửi lên API), và chỉ nhận duyệt khi giọng đọc xong.
 - **"Sẵn sàng cho trẻ"** (`loadReadiness` trong `stories.narration.store.js`) là cổng chung cho thêm

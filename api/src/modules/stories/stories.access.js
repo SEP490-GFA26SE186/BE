@@ -30,11 +30,19 @@ export async function loadOwnedStory(user, storyId, db = prisma) {
   return story;
 }
 
-/** Sua truyen: chi chu truyen; truyen dang `generating` -> 409. */
-export async function loadStoryForWrite(user, storyId, db = prisma) {
+/**
+ * Sua truyen: chi chu truyen; truyen dang `generating` -> 409.
+ * `allowListed`: cho phep ban da dang ban (chi dung cho viec khong doi noi dung, vd doc lai giong bi loi).
+ */
+export async function loadStoryForWrite(user, storyId, db = prisma, { allowListed = false } = {}) {
   const story = await loadOwnedStory(user, storyId, db);
   if (story.status === 'generating') {
     throw ApiError.conflict('Truyện đang được AI viết, vui lòng đợi xong rồi chỉnh sửa.');
+  }
+  // Ban published da gan listing (dang ban / da nop duyet) la noi dung nguoi mua dang doc -> khong sua truc tiep.
+  // Chi ban nhap phien ban (published, chua gan listing) moi sua duoc (publishing.drafts.service.js).
+  if (!allowListed && story.kind === 'published' && (await db.listing.findUnique({ where: { publishedStoryId: story.id }, select: { id: true } }))) {
+    throw ApiError.conflict('Bản đã đăng bán không sửa trực tiếp được — hãy cập nhật phiên bản ở trang Bán truyện.');
   }
   return story;
 }
@@ -43,7 +51,7 @@ export async function loadStoryForWrite(user, storyId, db = prisma) {
  * Khoa dong truyen trong transaction roi kiem lai quyen ghi. Chan dua voi `POST /generate`
  * (doi status sang generating) giua luc kiem va luc ghi. `tx` bat buoc la transaction client.
  */
-export async function lockForWrite(tx, user, storyId) {
+export async function lockForWrite(tx, user, storyId, options) {
   await tx.$queryRaw`SELECT id FROM stories WHERE id = ${storyId}::uuid FOR UPDATE`;
-  return loadStoryForWrite(user, storyId, tx);
+  return loadStoryForWrite(user, storyId, tx, options);
 }

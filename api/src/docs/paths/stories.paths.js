@@ -9,7 +9,8 @@ const cpIdParam = { name: 'cpId', in: 'path', required: true, description: 'ID �
 
 const OWNER = '**Quyền truy cập:** phụ huynh sở hữu truyện.';
 const CUSTOM_ONLY = 'Chỉ truyện `length = custom`; truyện khác trả `422`.';
-const LOCKED = 'Truyện đang `generating` trả `409` (mọi thao tác sửa đều bị khoá).';
+const LOCKED =
+  'Truyện đang `generating` trả `409` (mọi thao tác sửa đều bị khoá). Bản đăng bán (`kind = published`) đã gắn listing cũng trả `409` — chỉ bản nháp phiên bản (chưa gắn listing, xem `POST /listings/{listingId}/draft`) sửa được.';
 
 const resp = (description, example) => ({
   description,
