@@ -3,7 +3,7 @@ title: WEB (Parent / Seller)
 ---
 %%{init: {"flowchart": {"curve": "linear", "nodeSpacing": 22, "rankSpacing": 70}, "themeVariables": {"fontFamily": "Arial", "fontSize": "15px", "lineColor": "#555555"}}}%%
 flowchart LR
-  Login["Parent Login"]:::start --> L["Parent Layout<br/>Sidebar 11 items + Credit badge + Child switcher"]
+  Login["Parent Login"]:::start --> L["Parent Layout<br/>Sidebar 12 items + Credit badge + Child switcher"]
   L --> VerifyM(["Verify Email Dialog"])
   L --> Dash["Dashboard<br/>Stats + EQ radar + Continue reading + Best sellers"]
   L --> Set["Settings<br/>Account info + Change password"]
@@ -34,10 +34,11 @@ flowchart LR
   Detail --> SellerP["Seller Profile"]
   Detail -->|Buy| Pay1["payOS Checkout"]:::ext
   Pay1 --> PRes["Purchase Result"]
-  L --> Bill["Plans & Credit<br/>Plans + Credit history + Payment history"]
-  Bill -->|Subscribe| Pay2["payOS Checkout"]:::ext
+  L --> Bill["Credit Packs<br/>Credit packs + Credit history"]
+  Bill -->|Buy pack| Pay2["payOS Checkout"]:::ext
   Pay2 --> BRes["Billing Result"]
-  Bill --> Refund(["Refund Request Form"])
+  L --> Orders["Orders & Refunds<br/>Order history + Refund status"]
+  Orders --> Refund(["Refund Request Form"])
   L --> Sell["Selling<br/>Seller profile + Listings + Earnings + Strikes"]
   Sell --> Apply(["Seller Application Form"])
   Sell --> NewL["New Listing / New Version<br/>Pick story + Price + Narration"]

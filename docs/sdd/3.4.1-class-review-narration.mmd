@@ -4,107 +4,105 @@ title: Class Diagram - Story Review & Narration
 %%{init: {"theme": "neutral", "themeVariables": {"fontFamily": "Arial"}}}%%
 classDiagram
   direction TB
-  class StoriesRoutes {
-    <<router>>
-    +POST /stories/:id/review [auth]
-    +POST /stories/:id/narration/retry [auth]
-  }
-  class StoriesController {
-    <<controller>>
-    +reviewStory(req, res) void
-    +retryNarration(req, res) void
-  }
-  class StoriesEditorService {
-    <<service>>
-    +reviewStory(user, storyId) Object
-  }
-  class StoriesNarrationService {
-    <<service>>
-    +prepareNarration(tx, storyId) Object
-    +dispatchNarration(jobs) boolean
-    +retryNarration(user, storyId) Object
-  }
-  class StoriesNarrationStore {
-    <<store>>
-    +loadVoice(db) String
-    +queueNarration(tx, storyId, voice) Object
-    +markClipGenerating(db, clipId, round, attempt) boolean
-    +loadClipInput(db, clipId) Object
-    +persistClip(db, clipResult) boolean
-    +failClip(db, clipId, round, code, message) void
-    +loadReadiness(db, storyId) Object
-  }
-  class NarrationRules {
-    <<utility>>
-    +findReviewGaps(pages, checkpoints) Object
-    +storyStatusFromPages(pages) StoryStatus
-    +narrationSegments(story) Object
-    +fingerprintOf(text, voice) String
-    +planNarration(segments, clips, voice) Object
-    +childReadiness(story, clips, voice) Object
-  }
-  class NarrationQueue {
-    <<queue>>
-    +enqueueNarration(jobs) Object
-  }
-  class NarrationProcessor {
-    <<worker>>
-    +processNarrationJob(job) void
-  }
-  class AiClient {
-    <<client>>
-    +callAi(jobName, payload) Object
-  }
-  class AiService {
-    <<external>>
-    +POST /v1/tts/synthesize
-  }
   class Story {
-    <<entity>>
-    -UUID id
-    -UUID ownerId
-    -StoryStatus status
-    -boolean useTts
-    -DateTime reviewedAt
+    -id : UUID
+    -ownerId : UUID
+    -status : StoryStatus
+    -useTts : boolean
+    -voice : String
+    -reviewedAt : DateTime
+    +reviewStory(user : User, storyId : UUID) Story
+    +listVoices() List~VoiceOption~
+    +setVoice(user : User, storyId : UUID, voice : String) Story
+    +retryNarration(user : User, storyId : UUID) Story
+    +loadReadiness(storyId : UUID) Readiness
+  }
+  class BookshelfItem {
+    -childId : UUID
+    -storyId : UUID
+    -addedAt : DateTime
+    +addToBookshelf(user : User, childId : UUID, storyId : UUID) BookshelfItem
+    +removeFromBookshelf(user : User, childId : UUID, storyId : UUID) void
   }
   class StoryPage {
-    <<entity>>
-    -UUID id
-    -UUID storyId
-    -int pageOrder
-    -String contentText
-    -String audioKey
-    -GenerationStatus audioStatus
+    -id : UUID
+    -storyId : UUID
+    -pageOrder : int
+    -contentText : String
+    -audioKey : String
+    -audioStatus : GenerationStatus
   }
   class NarrationClip {
-    <<entity>>
-    -UUID id
-    -UUID storyId
-    -String segment
-    -String fingerprint
-    -GenerationStatus status
-    -int round
-    -int attempts
-    -String audioKey
-    -Decimal durationSeconds
-    -String errorCode
-    -String errorMessage
+    -id : UUID
+    -storyId : UUID
+    -segment : String
+    -fingerprint : String
+    -status : GenerationStatus
+    -round : int
+    -attempts : int
+    -audioKey : String
+    -durationSeconds : Decimal
+    -errorCode : String
+    -errorMessage : String
+    +prepareNarration(storyId : UUID) List~NarrationClip~
+    +queueNarration(storyId : UUID, voice : String) List~NarrationClip~
+    +markClipGenerating(clipId : UUID, round : int, attempt : int) boolean
+    +persistClip(clipId : UUID, round : int, audioKey : String) boolean
+    +failClip(clipId : UUID, round : int, code : String, message : String) void
+  }
+  class StoryStatus {
+    draft
+    generating
+    ready
+  }
+  class StoryCheckpoint {
+    -id : UUID
+    -storyId : UUID
+    -afterPageId : UUID
+    -question : String
+    -hint : String
+    -questionAudioKey : String
+    -hintAudioKey : String
+  }
+  class GenerationStatus {
+    none
+    queued
+    generating
+    ready
+    failed
+  }
+  class TTSProvider {
+    <<interface>>
+    +name : String
+    +model : String
+    +audio_format : String
+    +content_type : String
+    +synthesize(req : TtsRequest) AudioResult
+  }
+  class CheckpointOption {
+    -id : UUID
+    -checkpointId : UUID
+    -text : String
+    -feedback : String
+    -textAudioKey : String
+    -feedbackAudioKey : String
+  }
+  class VieNeuTTSProvider {
+    +name : String
+    +model : String
+    +audio_format : String
+    +content_type : String
+    +default_voice : String
+    +synthesize(req : TtsRequest) AudioResult
   }
 
-  StoriesRoutes ..> StoriesController : delegates
-  StoriesController ..> StoriesEditorService : review story
-  StoriesController ..> StoriesNarrationService : retry narration
-  StoriesEditorService ..> NarrationRules : findReviewGaps
-  StoriesEditorService ..> Story : sets reviewedAt
-  StoriesEditorService ..> StoriesNarrationService : prepare + dispatch narration
-  StoriesNarrationService ..> StoriesNarrationStore : queue / fail clips
-  StoriesNarrationService ..> NarrationQueue : enqueues clip jobs
-  StoriesNarrationStore ..> NarrationRules : segments / fingerprint / plan
-  StoriesNarrationStore ..> NarrationClip : creates / updates
-  StoriesNarrationStore ..> StoryPage : writes audioKey
-  NarrationQueue ..> NarrationProcessor : delivers job (concurrency 1)
-  NarrationProcessor ..> StoriesNarrationStore : mark / load / persist / fail
-  NarrationProcessor ..> AiClient : calls narration
-  AiClient ..> AiService : HTTP request
+  Story "1" *-- "0..*" BookshelfItem : placed on
   Story "1" *-- "1..*" StoryPage : pages
-  Story "1" *-- "0..*" NarrationClip : narrationClips
+  Story "1" *-- "0..*" NarrationClip : narration clips
+  Story ..> StoryStatus
+  Story "1" *-- "0..*" StoryCheckpoint : checkpoints
+  StoryPage ..> GenerationStatus
+  NarrationClip ..> GenerationStatus
+  NarrationClip ..> TTSProvider : synthesized by
+  StoryCheckpoint "1" *-- "0..*" CheckpointOption : options
+  TTSProvider <|.. VieNeuTTSProvider

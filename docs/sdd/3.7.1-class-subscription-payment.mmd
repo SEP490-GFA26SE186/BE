@@ -4,133 +4,106 @@ title: Class Diagram - Credit Packs and payOS Payment
 %%{init: {"theme": "neutral", "themeVariables": {"fontFamily": "Arial"}}}%%
 classDiagram
   direction TB
-  class BillingRoutes {
-    <<router>>
-    +GET /plans
-    +GET /plans/:id
-    +GET /subscriptions/me [auth]
-    +GET /subscriptions/me/credit-history [auth]
-    +POST /payments/plans/checkout [parent]
-    +GET /payments/orders/:orderId [auth]
-    +POST /payments/payos/webhook
-  }
-  class PlansController {
-    <<controller>>
-    +getPlans(req, res) void
-    +getPlanById(req, res) void
-    +getMySubscription(req, res) void
-    +getCreditHistory(req, res) void
-  }
-  class BillingController {
-    <<controller>>
-    +checkoutPlan(req, res) void
-    +getOrder(req, res) void
-    +payosWebhook(req, res) void
-  }
-  class PlansService {
-    <<service>>
-    +getPlans() Object
-    +getPlanById(id) Plan
-    +getMySubscription(userId) Object
-    +getCreditHistory(userId, pagination) Object
-  }
-  class BillingService {
-    <<service>>
-    +listPlans() Object
-    +checkoutPlan(user, planId) Object
-    +checkoutOrder(user, checkout) Object
-    +getOrder(user, orderId) Object
-    +handleWebhook(body) Object
-    -syncWithPayos(order, now) void
-  }
-  class BillingStore {
-    <<store>>
-    +grantWelcomeCredit(tx, parentId) number
-    +fulfillOrder(tx, orderId, options) boolean
-    +closeOrder(tx, orderId, status) boolean
-    +runBillingCycle(prisma, now) Object
-    -deliverPack(tx, input) void
-  }
-  class CreditLedger {
-    <<store>>
-    +grantCredit(tx, userId, amount, key, refType, refId) number
-  }
-  class BillingWorker {
-    <<worker>>
-    +billingTick() void
-  }
-  class PlansStore {
-    <<store>>
-    +loadLimits(db) Object
-    +loadAccess(db, userId) Access
-  }
-  class PayOSClient {
-    <<client>>
-    +payosCollect() PayOS
-    +paymentRequests.create(data) Object
-    +paymentRequests.get(orderCode) Object
-    +webhooks.verify(body) Object
-  }
-  class PayOS {
-    <<external>>
-    +payment link / VietQR
-    +webhook callback
-  }
-  class Plan {
-    <<entity>>
-    -UUID id
-    -String code
-    -String name
-    -BigInt priceVnd
-    -int credits
-    -boolean isActive
-  }
   class User {
-    <<entity>>
-    -UUID id
-    -DateTime familyUnlockedAt
+    -id : UUID
+    -role : UserRole
+    -email : String
+    -familyUnlockedAt : DateTime
+    +loadAccess(userId : UUID) Access
+    +getMySubscription(userId : UUID) AccountTier
+  }
+  class WebhookLog {
+    -id : BigInt
+    -provider : String
+    -payosOrderCode : BigInt
+    -payload : Json
+    -signatureValid : boolean
+    -processed : boolean
+    -errorMessage : String
+    -receivedAt : DateTime
+    +handleWebhook(body : Json) WebhookResult
   }
   class PlatformSetting {
-    <<entity>>
-    -String key
-    -Json value
+    -key : String
+    -value : Json
+    -updatedBy : UUID
+    +loadLimits() Limits
   }
   class Order {
-    <<entity>>
-    -UUID id
-    -UUID buyerId
-    -BigInt subtotalVnd
-    -BigInt totalVnd
-    -OrderStatus status
-    -BigInt payosOrderCode
-    -String payosPaymentLinkId
-    -String payosTransactionId
-    -DateTime paidAt
-    -DateTime expiresAt
+    -id : UUID
+    -buyerId : UUID
+    -subtotalVnd : BigInt
+    -totalVnd : BigInt
+    -status : OrderStatus
+    -payosOrderCode : BigInt
+    -payosPaymentLinkId : String
+    -payosTransactionId : String
+    -paidAt : DateTime
+    -expiresAt : DateTime
+    +checkoutPlan(user : User, planId : UUID) CheckoutResult
+    +getOrder(user : User, orderId : UUID) Order
+    +fulfillOrder(orderId : UUID, transactionId : String) boolean
+    +closeOrder(orderId : UUID, status : OrderStatus) boolean
+    +runBillingCycle(now : DateTime) int
+    -syncWithPayos(order : Order) void
+  }
+  class Plan {
+    -id : UUID
+    -code : String
+    -name : String
+    -priceVnd : BigInt
+    -credits : int
+    -isActive : boolean
+    +getPlans() List~Plan~
+    +getPlanById(id : UUID) Plan
+  }
+  class OrderStatus {
+    pending
+    paid
+    failed
+    cancelled
+    expired
   }
   class OrderItem {
-    <<entity>>
-    -UUID id
-    -UUID orderId
-    -OrderItemType itemType
-    -UUID planId
-    -UUID listingId
-    -BigInt unitPriceVnd
+    -id : UUID
+    -orderId : UUID
+    -itemType : OrderItemType
+    -planId : UUID
+    -listingId : UUID
+    -unitPriceVnd : BigInt
+    -status : OrderItemStatus
+    -deliverPack(buyerId : UUID, item : OrderItem) void
+  }
+  class OrderItemType {
+    plan
+    listing
+  }
+  class Wallet {
+    -userId : UUID
+    -creditBalance : int
+    +grantCredit(userId : UUID, amount : int, key : String) int
+    +grantWelcomeCredit(parentId : UUID) int
+  }
+  class WalletLedger {
+    -id : BigInt
+    -userId : UUID
+    -walletType : WalletType
+    -entryType : LedgerEntryType
+    -amount : BigInt
+    -balanceAfter : BigInt
+    -idempotencyKey : String
+    -refType : String
+    -refId : UUID
+    +getCreditHistory(userId : UUID, page : int, limit : int) List~WalletLedger~
   }
 
-  BillingRoutes ..> PlansController : delegates
-  BillingRoutes ..> BillingController : delegates
-  PlansController ..> PlansService : uses
-  BillingController ..> BillingService : uses
-  PlansService ..> PlansStore : account tier + limits
-  PlansStore ..> User : familyUnlockedAt
-  PlansStore ..> PlatformSetting : limits.free_* / limits.family_*
-  BillingService ..> Order : creates / syncs status
-  BillingService ..> PayOSClient : link / status / verify webhook
-  PayOSClient ..> PayOS : HTTPS
-  BillingService ..> BillingStore : fulfill / close order
-  BillingStore ..> CreditLedger : grants pack credit / welcome credit (never expires)
-  BillingStore ..> User : sets familyUnlockedAt on first paid pack
-  BillingWorker ..> BillingStore : runBillingCycle every 15 min (expire unpaid orders)
-  Order "1" *-- "1..*" OrderItem : items
-  Plan "0..1" --> "0..*" OrderItem : plan item
+  User "1" --> "0..1" Wallet : has
+  User ..> PlatformSetting : tier limits
+  User "1" --> "0..*" Order : places
+  WebhookLog ..> Order : confirms payment
+  Plan "0..1" --> "0..*" OrderItem : sold as
+  Order "1" --> "1..*" OrderItem : items
+  Order ..> OrderStatus
+  OrderItem ..> OrderItemType
+  OrderItem ..> Wallet : adds pack credits
+  Wallet "1" --> "0..*" WalletLedger : entries

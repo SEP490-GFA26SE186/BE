@@ -47,6 +47,8 @@ sequenceDiagram
       AS->>+DB: SELECT blocked keywords, COUNT today's analyses
       DB-->>-AS: keywords, count
       alt blocked keyword
+        AS->>+DB: INSERT ai_violations (keyword), may lock AI use
+        DB-->>-AS: violations left
         AS-->>C: ApiError 422
         C-->>W: 422 Story contains unsuitable words
         W-->>U: Show error
@@ -65,7 +67,13 @@ sequenceDiagram
         AI->>+AIS: POST /v1/story/analyze
         AIS-->>-AI: moment summary / seed event + 1-2 sub-skill codes
         AI-->>-AS: analysis result / error
-        alt AI error or invalid output
+        alt AI service blocks the content
+          AS->>+DB: UPDATE ai_requests SET blocked, INSERT ai_violations (ai_blocked), may lock AI use
+          DB-->>-AS: violations left
+          AS-->>C: ApiError 422
+          C-->>W: 422 Unsuitable content + violations left
+          W-->>U: Show warning
+        else AI error or invalid output
           AS->>+DB: UPDATE ai_requests SET failed
           DB-->>-AS: updated
           AS-->>C: ApiError 502

@@ -5,11 +5,12 @@ title: WEB (Admin)
 flowchart LR
   Login["Admin Login"]:::start --> L["Admin Layout<br/>Sidebar 9 items"]
   L --> Dash["Dashboard<br/>KPIs + Revenue chart + Pending tasks"]
+  Dash --> Cycle(["Run System Cycle<br/>(Scheduler, inline)"])
   L --> Acc["Accounts<br/>Filters + Table"]
   Acc --> SpecM(["Create Specialist Modal"])
   Acc --> Lock(["Lock / Unlock (inline)"])
-  L --> Plans["Plans & Pricing<br/>Plans + Market & moderation settings"]
-  Plans --> PlanM(["Plan Form Modal"])
+  L --> Plans["Credit Packs & Pricing<br/>Credit packs + Market & moderation settings"]
+  Plans --> PlanM(["Credit Pack Form Modal"])
   L --> AIC["AI Configuration<br/>Credit costs + Providers"]
   L --> Ref["Refunds<br/>Pending / Refunded / Rejected"]
   Ref --> RefD(["Approve / Reject (inline)<br/>Bank ref + Note"])

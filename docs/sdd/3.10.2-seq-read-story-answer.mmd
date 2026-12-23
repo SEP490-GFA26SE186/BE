@@ -74,7 +74,7 @@ sequenceDiagram
     R-->>-S: choice
     alt first answer
       S->>+R: firstScore(checkpoint, choice)
-      R-->>-S: score (null if reflection, not scored or excluded)
+      R-->>-S: score (null if reflection or not scored, excluded checkpoints are still scored and filtered by the EQ report)
       S->>+DB: INSERT checkpoint_answers (snapshot score, skill, sub-skill, template version)
       DB-->>-S: answer
     else second try (emotion / perspective)

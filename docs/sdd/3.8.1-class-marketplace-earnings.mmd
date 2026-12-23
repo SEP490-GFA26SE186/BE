@@ -4,109 +4,114 @@ title: Class Diagram - Marketplace Purchase & Seller Earnings
 %%{init: {"theme": "neutral", "themeVariables": {"fontFamily": "Arial"}}}%%
 classDiagram
   direction TB
-  class MarketRoutes {
-    <<controller>>
-    +GET /market/listings
-    +GET /market/listings/:id
-    +GET /market/owned
-    +POST /market/checkout
-  }
-  class ReviewsRoutes {
-    <<controller>>
-    +GET /market/listings/:listingId/reviews
-    +PUT /market/listings/:listingId/review
-    +POST /market/reviews/:reviewId/reply
-  }
-  class MarketService {
-    <<service>>
-    +listListings(query) Page~Listing~
-    +getListing(id) Listing
-    +listOwned(user) List~Listing~
-    +checkoutListing(user, listingId) CheckoutResult
-  }
-  class ReviewsService {
-    <<service>>
-    +listReviews(listingId) List~ProductReview~
-    +upsertReview(user, listingId, body) ProductReview
-    +replyReview(user, reviewId, reply) ProductReview
-  }
-  class BillingService {
-    <<service>>
-    +checkoutOrder(user, price, itemName, item, returnPath) CheckoutResult
-    +handleWebhook(body) WebhookResult
-  }
-  class BillingStore {
-    <<repository>>
-    +fulfillOrder(tx, orderId) bool
-    +loadMarketSettings(db) MarketSettings
-    -deliverListing(tx, buyerId, item) void
-  }
-  class PayOSClient {
-    <<external>>
-    +paymentRequests.create(request) PaymentLink
-    +webhooks.verify(body) WebhookData
-  }
-  class EarningLedger {
-    <<repository>>
-    +recordEarning(tx, sellerId, amount, availableAt) void
-    +releaseDueEarnings(db, now) int
-    +moveEarning(tx, entry) void
-  }
-  class WorkerCron {
-    <<worker>>
-    +releaseDueEarnings() void
+  class SellerProfile {
+    -userId : UUID
+    -displayName : String
+    -bio : String
+    -status : SellerStatus
+    -totalSales : int
+    -ratingAvg : Decimal
+    +getSellerProfile(user : User, sellerId : UUID) SellerProfile
   }
   class Listing {
-    <<entity>>
-    -UUID id
-    -UUID sellerId
-    -BigInt priceVnd
-    -ListingStatus status
-    -Int purchaseCount
-    -Int freeClaimCount
+    -id : UUID
+    -sellerId : UUID
+    -publishedStoryId : UUID
+    -title : String
+    -priceVnd : BigInt
+    -status : ListingStatus
+    -purchaseCount : int
+    -freeClaimCount : int
+    -ratingAvg : Decimal
+    -ratingCount : int
+    +listListings(user : User, query : ListingQuery) List~Listing~
+    +getListing(user : User, listingId : UUID) Listing
+    +checkoutListing(user : User, listingId : UUID) CheckoutResult
   }
-  class OrderItem {
-    <<entity>>
-    -UUID id
-    -UUID orderId
-    -UUID listingId
-    -BigInt unitPriceVnd
-    -Decimal sellerShareRate
+  class Order {
+    -id : UUID
+    -buyerId : UUID
+    -totalVnd : BigInt
+    -status : OrderStatus
+    -paidAt : DateTime
+    -expiresAt : DateTime
+    +checkoutOrder(user : User, checkout : CheckoutRequest) CheckoutResult
+    +fulfillOrder(orderId : UUID, transactionId : String) boolean
   }
-  class Entitlement {
-    <<entity>>
-    -UUID id
-    -UUID parentId
-    -UUID listingId
-    -UUID orderItemId
-    -DateTime grantedAt
-    -DateTime revokedAt
+  class ListingStatus {
+    submitted
+    in_review
+    changes_requested
+    rejected
+    published
+    suspended
+    archived
   }
   class ProductReview {
-    <<entity>>
-    -UUID id
-    -UUID listingId
-    -UUID parentId
-    -Int rating
-    -String sellerReply
+    -id : UUID
+    -listingId : UUID
+    -parentId : UUID
+    -rating : int
+    -comment : String
+    -tags : List~ReviewTag~
+    -sellerReply : String
+    -hiddenAt : DateTime
+    +listReviews(user : User, listingId : UUID) List~ProductReview~
+    +upsertReview(user : User, listingId : UUID, body : ReviewRequest) ProductReview
+    +replyReview(user : User, reviewId : UUID, reply : String) ProductReview
+    +hideReview(moderator : User, reviewId : UUID) void
+  }
+  class OrderStatus {
+    pending
+    paid
+    failed
+    cancelled
+    expired
+  }
+  class OrderItem {
+    -id : UUID
+    -orderId : UUID
+    -itemType : OrderItemType
+    -listingId : UUID
+    -unitPriceVnd : BigInt
+    -sellerShareRate : Decimal
+    -sellerAmountVnd : BigInt
+    -status : OrderItemStatus
+    -deliverListing(buyerId : UUID, item : OrderItem) void
+  }
+  class Entitlement {
+    -id : UUID
+    -parentId : UUID
+    -listingId : UUID
+    -orderItemId : UUID
+    -grantedAt : DateTime
+    -revokedAt : DateTime
+    +listOwned(user : User) List~Listing~
   }
   class Wallet {
-    <<entity>>
-    -UUID userId
-    -BigInt earningPendingVnd
-    -BigInt earningAvailableVnd
-    -BigInt earningLockedVnd
+    -userId : UUID
+    -earningPendingVnd : BigInt
+    -earningAvailableVnd : BigInt
+    -earningLockedVnd : BigInt
+    +recordEarning(sellerId : UUID, amount : BigInt, orderItemId : UUID) boolean
+    +releaseDueEarnings(now : DateTime) int
   }
   class WalletLedger {
-    <<entity>>
-    -BigInt id
-    -LedgerEntryType entryType
-    -BigInt amount
-    -String idempotencyKey
-    -DateTime availableAt
+    -id : BigInt
+    -userId : UUID
+    -walletType : WalletType
+    -entryType : LedgerEntryType
+    -amount : BigInt
+    -availableAt : DateTime
+    -idempotencyKey : String
+    +moveEarning(userId : UUID, entryType : LedgerEntryType, amount : BigInt) boolean
   }
   class LedgerEntryType {
-    <<enumeration>>
+    credit_grant
+    credit_expire
+    credit_hold
+    credit_release
+    credit_consume
     earning_pending
     earning_release
     earning_reversal
@@ -115,19 +120,14 @@ classDiagram
     withdrawal_release
   }
 
-  MarketRoutes --> MarketService : uses
-  ReviewsRoutes --> ReviewsService : uses
-  MarketService --> BillingService : checkoutOrder
-  BillingService ..> PayOSClient : payment link
-  BillingService --> BillingStore : fulfillOrder
-  BillingStore ..> Entitlement : grants
-  BillingStore ..> EarningLedger : seller share as earning_pending
-  WorkerCron ..> EarningLedger : earning_release
-  ReviewsService ..> ProductReview : persists
-  EarningLedger ..> Wallet : FOR UPDATE
-  EarningLedger ..> WalletLedger : append only
-  Listing "1" --> "*" OrderItem : sold as
-  OrderItem "1" --> "0..1" Entitlement : grants
-  Listing "1" --> "*" ProductReview : rated by
-  Wallet "1" --> "*" WalletLedger : entries
-  WalletLedger --> LedgerEntryType
+  SellerProfile "1" --> "0..*" Listing : sells
+  Listing ..> ListingStatus
+  Listing "1" --> "0..*" Entitlement : read by
+  Listing "1" *-- "0..*" ProductReview : reviews
+  Listing "0..1" --> "0..*" OrderItem : sold as
+  Order ..> OrderStatus
+  Order "1" --> "1..*" OrderItem : items
+  OrderItem "1" --> "0..*" Entitlement : grants
+  OrderItem ..> Wallet : pending earning
+  Wallet "1" --> "0..*" WalletLedger : entries
+  WalletLedger ..> LedgerEntryType
