@@ -124,6 +124,8 @@ export async function queueNarration(tx, storyId, voice) {
  * Phien ban moi cua ban dang ban dung lai audio cua ban truoc (`fromStoryId`): doan nao cung van tay (giong + chu
  * da thay ten chung giong het) thi chep clip `ready` + key, chi doan da sua moi phai doc lai. Goi TRUOC
  * queueNarration, trong cung transaction. File audio dung chung giua hai ban — khong co cho nao xoa file.
+ * Truyen dich da co clip cho doan do (vd ban nhap da bam Hoan tat -> clip dang cho / da doc): ghi de len clip do
+ * va tang `round` (job cu dang chay se tu bo qua), khong tao trung (unique story_id + segment).
  * @returns {Promise<number>} so doan dung lai
  */
 export async function reuseNarration(tx, storyId, fromStoryId, voice) {
@@ -141,11 +143,21 @@ export async function reuseNarration(tx, storyId, fromStoryId, voice) {
     if (from) reused.push({ seg, fingerprint, from });
   }
   if (!reused.length) return 0;
-  await tx.narrationClip.createMany({
-    data: reused.map(({ seg, fingerprint, from }) => ({
-      storyId, segment: seg.segment, fingerprint, status: 'ready', audioKey: from.audioKey, durationSeconds: from.durationSeconds,
-    })),
+  const existing = await tx.narrationClip.findMany({
+    where: { storyId },
+    select: { id: true, segment: true, fingerprint: true, status: true, round: true },
   });
+  const bySegment = new Map(existing.map((c) => [c.segment, c]));
+  const fresh = [];
+  for (const { seg, fingerprint, from } of reused) {
+    const cur = bySegment.get(seg.segment);
+    const ready = { fingerprint, status: 'ready', audioKey: from.audioKey, durationSeconds: from.durationSeconds, errorCode: null, errorMessage: null };
+    if (!cur) fresh.push({ storyId, segment: seg.segment, ...ready });
+    else if (cur.status !== 'ready' || cur.fingerprint !== fingerprint) {
+      await tx.narrationClip.update({ where: { id: cur.id }, data: { ...ready, round: cur.round + 1 } });
+    }
+  }
+  if (fresh.length) await tx.narrationClip.createMany({ data: fresh });
   for (const { seg, from } of reused) {
     const { model, column } = SEGMENT_TARGETS[seg.kind];
     await tx[model].update({ where: { id: seg.targetId }, data: { [column]: from.audioKey, ...(seg.kind === 'page' && { audioStatus: 'ready' }) } });

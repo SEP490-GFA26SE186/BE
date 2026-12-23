@@ -130,6 +130,8 @@ export async function createVersionDraft(user, listingId, { fromListingId } = {}
       },
     });
     await copyStoryContent(tx, source, draft.id);
+    // Chep san audio cua ban nguon: bam Hoan tat ban nhap chi con doc lai doan da sua
+    if (source.useTts) await reuseNarration(tx, draft.id, source.id, await loadVoice(tx, source.voice));
   }, TX);
   return draftState(user, live);
 }

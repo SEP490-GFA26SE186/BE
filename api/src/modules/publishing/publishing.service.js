@@ -7,7 +7,7 @@ import { formatStoryDetail, STORY_DETAIL_INCLUDE } from '../stories/lib/storyFor
 import { findReviewGaps } from '../stories/lib/editorRules.js';
 import { COVER_SELECT, coverImageKey, formatCover } from '../stories/lib/cover.js';
 import { dispatchNarration, prepareNarration } from '../stories/stories.narration.service.js';
-import { loadReadiness, loadVoice } from '../stories/stories.narration.store.js';
+import { loadReadiness, loadVoice, reuseNarration } from '../stories/stories.narration.store.js';
 import { assertTextsAllowed } from '../stories/stories.service.js';
 import {
   CLAIM_MINUTES,
@@ -248,7 +248,7 @@ export async function createListing(user, body, narrationOptions) {
         entry: story.entry,
         scored: story.scored,
         useAiImage: story.useAiImage, // tranh ve tu mo ta ngoai hinh, khong co ten -> theo sang ban dang ban
-        useTts: story.useTts, // theo lua chon cua tac gia; audio sinh lai bang ten chung ben duoi
+        useTts: story.useTts, // theo lua chon cua tac gia; doan nao khac chu (doi ten) thi doc lai ben duoi
         voice: story.voice, // giong tac gia chon
         status: 'ready',
         reviewedAt: new Date(),
@@ -269,6 +269,9 @@ export async function createListing(user, body, narrationOptions) {
       },
     });
     await tx.moderationReview.create({ data: { listingId: created.id, reviewType: 'submission' } });
+    // Dung lai audio cua truyen goc: doan nao chu da thay ten giong het (giu ten / doan khong co ten) thi chep clip
+    // ready, chi doan khac moi doc lai. Doi ten -> van tay khac -> doc lai, ban dang ban khong mang ten that.
+    if (story.useTts) await reuseNarration(tx, copy.id, story.id, await loadVoice(tx, story.voice));
     return {
       listing: await tx.listing.findUniqueOrThrow({ where: { id: created.id }, include: LISTING_INCLUDE }),
       jobs: await prepareNarration(tx, copy.id),
