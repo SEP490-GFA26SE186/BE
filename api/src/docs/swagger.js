@@ -560,9 +560,9 @@ Mỗi API endpoint đều được chú thích rõ vai trò và điều kiện t
       post: {
         tags: ['Auth'],
         summary: 'Quên mật khẩu — gửi mã khôi phục qua email',
-        description: 'Mã hiệu lực 1 giờ, dùng một lần; mã cũ chưa dùng hết hiệu lực. Luôn trả 200 kể cả email chưa đăng ký (không để dò email).',
+        description: 'Mã hiệu lực 1 giờ, dùng một lần; mã cũ chưa dùng hết hiệu lực. Email chưa đăng ký → 404 (từ 2026-12-23, trước đó luôn 200).',
         requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['email'], properties: { email: { type: 'string', format: 'email' } } } } } },
-        responses: { 200: { description: 'Đã nhận yêu cầu' } },
+        responses: { 200: { description: 'Đã gửi mã' }, 404: { description: 'Email chưa được đăng ký' }, 403: { description: 'Tài khoản đang bị khoá' }, 502: { description: 'Không gửi được email' } },
       },
     },
     '/auth/reset-password': {

@@ -34,12 +34,15 @@ test('doi mat khau: sai mat khau hien tai -> 400; dung -> dang nhap bang mat kha
   assert.equal((await login(f.user, 'MatKhauMoi1')).status, 200);
 });
 
-test('quen mat khau: email la / co that deu tra 200; ma dung mot lan, het phien cu; ma sai -> 400', { skip }, async () => {
+test('quen mat khau: email co that 200, email la 404, tai khoan khoa 403; ma dung mot lan, het phien cu; ma sai -> 400', { skip }, async () => {
   const f = await createParent();
-  for (const email of [f.user.email, `khongco${Date.now()}@test.vn`]) {
+  const locked = await createParent();
+  await prisma.user.update({ where: { id: locked.user.id }, data: { isActive: false } });
+  for (const [email, status] of [[f.user.email, 200], [`khongco${Date.now()}@test.vn`, 404], [locked.user.email, 403]]) {
     const r = await api.request('POST', '/auth/forgot-password', { body: { email } });
-    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.status, status, JSON.stringify(r.body));
   }
+  assert.equal(await prisma.authToken.count({ where: { userId: locked.user.id, type: 'password_reset' } }), 0);
   assert.ok(await prisma.authToken.count({ where: { userId: f.user.id, type: 'password_reset' } }), 'da tao ma cho email co that');
 
   await prisma.user.update({ where: { id: f.user.id }, data: { passwordHash: await (await import('bcryptjs')).default.hash('Matkhau123', 10) } });
