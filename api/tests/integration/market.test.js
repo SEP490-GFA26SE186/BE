@@ -214,46 +214,118 @@ test('ho so cong khai nguoi ban: thong tin + truyen dang ban; sua biet danh khi 
   assert.equal((await call(seller.token, 'PUT', '/sellers/me', { bio: 'x' })).status, 409);
 });
 
-test('phien ban moi: ban cu van ban khi cho duyet; duyet -> nguoi da mua, danh gia, bo dem, gia sach sang ban moi; ban cu archived', { skip }, async () => {
-  const { seller, listing } = await publishedListing(0);
-  const buyer = await withPlan('FREE');
-  const child = await createChild(buyer.user.id, 'Su');
-  await call(buyer.token, 'POST', '/market/checkout', { listingId: listing.id });
-  await prisma.productReview.create({ data: { listingId: listing.id, parentId: buyer.user.id, rating: 5 } });
-  await prisma.listing.update({ where: { id: listing.id }, data: { ratingAvg: 5, ratingCount: 1 } });
-  const oldStoryId = listing.publishedStoryId;
-  await prisma.bookshelfItem.create({ data: { childId: child.id, storyId: oldStoryId } });
+// Soan phien ban moi tren ban nhap rieng: sua trang dau, hoan tat. Tra ve id ban nhap.
+async function editDraft(seller, listingId, text = `Trang 1 bản mới ${Date.now()}.`) {
+  const d = await call(seller.token, 'POST', `/listings/${listingId}/draft`, {});
+  assert.equal(d.status, 201, JSON.stringify(d.body));
+  const draft = d.body.data.draft;
+  const first = [...draft.pages].sort((a, b) => a.pageOrder - b.pageOrder)[0];
+  const upd = await call(seller.token, 'PUT', `/stories/${draft.id}/pages/${first.id}`, { contentText: text });
+  assert.equal(upd.status, 200, JSON.stringify(upd.body));
+  assert.equal((await call(seller.token, 'POST', `/stories/${draft.id}/review`)).status, 200);
+  return draft.id;
+}
 
-  const v = await call(seller.token, 'POST', `/listings/${listing.id}/versions`, {
-    title: 'Bé đi chơi (bản mới)', priceVnd: 0, aliases: [{ token: '{NV1}', aliasName: 'Bống' }],
-  });
-  assert.equal(v.status, 201, JSON.stringify(v.body));
-  const next = v.body.data.listing;
-  assert.equal(next.previousListingId, listing.id);
-  assert.equal(next.status, 'submitted');
-  assert.equal((await prisma.listing.findUnique({ where: { id: listing.id } })).status, 'published', 'ban cu van ban');
-  const dup = await call(seller.token, 'POST', `/listings/${listing.id}/versions`, { title: 'Lần nữa', priceVnd: 0, aliases: [{ token: '{NV1}', aliasName: 'Bống' }] });
-  assert.equal(dup.status, 409, 'moi luc mot phien ban cho duyet');
-
-  const mod = await createUser({ role: 'specialist' });
-  const review = await prisma.moderationReview.findFirst({ where: { listingId: next.id } });
+async function approveAll(mod, listingId) {
+  const l = await prisma.listing.findUnique({ where: { id: listingId } });
+  const review = await prisma.moderationReview.findFirst({ where: { listingId, decidedAt: null } });
   assert.equal((await call(mod.token, 'POST', `/moderation/submissions/${review.id}/claim`)).status, 200);
-  for (const pg of await prisma.storyPage.findMany({ where: { storyId: next.publishedStoryId } })) {
+  for (const pg of await prisma.storyPage.findMany({ where: { storyId: l.publishedStoryId } })) {
     await call(mod.token, 'POST', `/moderation/submissions/${review.id}/pages/${pg.id}/view`, {});
   }
-  const done = await call(mod.token, 'POST', `/moderation/submissions/${review.id}/decision`, { decision: 'approved' });
+  return call(mod.token, 'POST', `/moderation/submissions/${review.id}/decision`, { decision: 'approved' });
+}
+
+test('phien ban moi: soan tren ban nhap rieng; duyet -> ban song song, nguoi da mua giu ban cu, mua rieng ban moi', { skip }, async () => {
+  const { seller, listing } = await publishedListing(0);
+  const buyer = await withPlan('FREE');
+  await call(buyer.token, 'POST', '/market/checkout', { listingId: listing.id });
+  const live = await prisma.listing.findUnique({ where: { id: listing.id }, include: { publishedStory: true } });
+  const familyStoryId = live.publishedStory.sourceStoryId;
+  const familyBefore = await prisma.storyPage.findMany({ where: { storyId: familyStoryId }, orderBy: { pageOrder: 'asc' } });
+
+  // Ban dang ban khong sua truc tiep duoc
+  const livePage = await prisma.storyPage.findFirst({ where: { storyId: live.publishedStoryId } });
+  assert.equal((await call(seller.token, 'PUT', `/stories/${live.publishedStoryId}/pages/${livePage.id}`, { contentText: 'x' })).status, 409);
+  // Dang ban lan nua tu truyen cua nha -> 409 (phai cap nhat phien ban)
+  assert.equal((await call(seller.token, 'POST', '/listings', { storyId: familyStoryId, title: 'Bé đi chơi 2', priceVnd: 0 })).status, 409);
+  // Chua co ban nhap -> 422
+  assert.equal((await call(seller.token, 'POST', `/listings/${listing.id}/versions`, { priceVnd: 0 })).status, 422);
+
+  const draftId = await editDraft(seller, listing.id);
+  const state = (await call(seller.token, 'GET', `/listings/${listing.id}/draft`)).body.data;
+  assert.equal(state.nextVersionNo, 2);
+  assert.equal(state.diff.summary.edited, 1);
+  // Truyen cua nha giu nguyen
+  const familyAfter = await prisma.storyPage.findMany({ where: { storyId: familyStoryId }, orderBy: { pageOrder: 'asc' } });
+  assert.deepEqual(familyAfter.map((p) => p.contentText), familyBefore.map((p) => p.contentText));
+  // Ban nhap khong hien o Sang tac truyen
+  const studio = (await call(seller.token, 'GET', '/stories?limit=50')).body.data;
+  assert.ok(!JSON.stringify(studio).includes(draftId));
+
+  // Doi ten truyen -> 422; giu ten, doi ten nhan vat -> 201
+  assert.equal((await call(seller.token, 'POST', `/listings/${listing.id}/versions`, { title: 'Tên khác', priceVnd: 0 })).status, 422);
+  const v = await call(seller.token, 'POST', `/listings/${listing.id}/versions`, { priceVnd: 0, aliases: [{ token: '{NV1}', aliasName: 'Mít' }] });
+  assert.equal(v.status, 201, JSON.stringify(v.body));
+  const next = v.body.data.listing;
+  assert.deepEqual([next.previousListingId, next.versionNo, next.title, next.publishedStoryId], [listing.id, 2, 'Bé đi chơi', draftId]);
+  assert.equal(next.sourceStoryId, familyStoryId, 'ban moi tro ve truyen rieng goc');
+  assert.equal((await call(seller.token, 'POST', `/listings/${listing.id}/draft`, {})).status, 409, 'dang co ban cho duyet');
+
+  const mod = await createUser({ role: 'specialist' });
+  const queue = (await call(mod.token, 'GET', '/moderation/submissions')).body.data.queue;
+  const row = queue.find((q) => q.listingId === next.id);
+  assert.deepEqual([row.versionNo, row.previousVersion.listingId, row.changes.edited], [2, listing.id, 1]);
+  const review = await prisma.moderationReview.findFirst({ where: { listingId: next.id } });
+  await call(mod.token, 'POST', `/moderation/submissions/${review.id}/claim`);
+  const detail = (await call(mod.token, 'GET', `/moderation/submissions/${review.id}`)).body.data;
+  assert.equal(detail.previous.listingId, listing.id);
+  assert.deepEqual(detail.previous.diff.pages.map((p) => p.status).slice(0, 1), ['edited']);
+  const done = await approveAll(mod, next.id);
   assert.equal(done.status, 200, JSON.stringify(done.body));
 
   const [oldL, newL] = await Promise.all([prisma.listing.findUnique({ where: { id: listing.id } }), prisma.listing.findUnique({ where: { id: next.id } })]);
-  assert.deepEqual([oldL.status, newL.status], ['archived', 'published']);
-  assert.equal(newL.freeClaimCount, oldL.freeClaimCount);
-  assert.deepEqual([Number(newL.ratingAvg), newL.ratingCount], [5, 1]);
-  assert.ok(await prisma.entitlement.findFirst({ where: { parentId: buyer.user.id, listingId: next.id, revokedAt: null } }), 'nguoi da mua co ban moi');
-  assert.ok(await prisma.productReview.findFirst({ where: { listingId: next.id, parentId: buyer.user.id } }), 'danh gia theo sang');
-  assert.ok(await prisma.bookshelfItem.findFirst({ where: { childId: child.id, storyId: next.publishedStoryId } }), 'gia sach doi sang ban moi');
-  assert.equal((await call(buyer.token, 'GET', `/market/listings/${listing.id}`)).status, 404, 'ban cu het hien tren cho');
-  assert.equal((await call(buyer.token, 'GET', `/market/listings/${next.id}`)).status, 200);
-  assert.equal((await call(seller.token, 'POST', `/listings/${listing.id}/versions`, { title: 'Bản cũ hơn', priceVnd: 0, aliases: [{ token: '{NV1}', aliasName: 'Bống' }] })).status, 409, 'ban da luu tru');
+  assert.deepEqual([oldL.status, newL.status], ['published', 'published'], 'ban song song');
+  assert.equal(newL.freeClaimCount, 0, 'luot mua khong chuyen sang');
+  assert.ok(await prisma.entitlement.findFirst({ where: { parentId: buyer.user.id, listingId: listing.id, revokedAt: null } }), 'nguoi mua giu ban cu');
+  assert.equal(await prisma.entitlement.count({ where: { parentId: buyer.user.id, listingId: next.id } }), 0);
+  const oldDetail = (await call(buyer.token, 'GET', `/market/listings/${listing.id}`)).body.data.listing;
+  assert.deepEqual([oldDetail.owned, oldDetail.latestVersion?.id, oldDetail.latestVersion?.versionNo], [true, next.id, 2]);
+  const newDetail = (await call(buyer.token, 'GET', `/market/listings/${next.id}`)).body.data.listing;
+  assert.deepEqual([newDetail.owned, newDetail.versionNo, newDetail.previousVersion?.id], [false, 2, listing.id]);
+  await call(buyer.token, 'POST', '/market/checkout', { listingId: next.id });
+  assert.ok(await prisma.entitlement.findFirst({ where: { parentId: buyer.user.id, listingId: next.id, revokedAt: null } }), 'mua rieng ban moi');
+
+  // Chi cap nhat tu ban moi nhat: tu v1 -> 409; tu v2 -> v3
+  assert.equal((await call(seller.token, 'POST', `/listings/${listing.id}/draft`, {})).status, 409);
+  await editDraft(seller, next.id);
+  const v3 = await call(seller.token, 'POST', `/listings/${next.id}/versions`, { priceVnd: 0 });
+  assert.equal(v3.status, 201, JSON.stringify(v3.body));
+  assert.equal(v3.body.data.listing.versionNo, 3);
+});
+
+test('phien ban moi: ban nhap giong het ban dang ban -> 422; bi yeu cau sua -> soan lai tu ban bi tra ve', { skip }, async () => {
+  const { seller, listing } = await publishedListing(0);
+  const d = await call(seller.token, 'POST', `/listings/${listing.id}/draft`, {});
+  await call(seller.token, 'POST', `/stories/${d.body.data.draft.id}/review`);
+  const same = await call(seller.token, 'POST', `/listings/${listing.id}/versions`, { priceVnd: 0 });
+  assert.equal(same.status, 422, JSON.stringify(same.body));
+  assert.equal((await call(seller.token, 'DELETE', `/listings/${listing.id}/draft`)).status, 200);
+
+  await editDraft(seller, listing.id, 'Trang 1, bản cần sửa.');
+  const v2 = (await call(seller.token, 'POST', `/listings/${listing.id}/versions`, { priceVnd: 0 })).body.data.listing;
+  const mod = await createUser({ role: 'specialist' });
+  const review = await prisma.moderationReview.findFirst({ where: { listingId: v2.id } });
+  await call(mod.token, 'POST', `/moderation/submissions/${review.id}/claim`);
+  const back = await call(mod.token, 'POST', `/moderation/submissions/${review.id}/decision`, { decision: 'changes_requested', comment: 'Sửa trang 1' });
+  assert.equal(back.status, 200, JSON.stringify(back.body));
+
+  const state = (await call(seller.token, 'GET', `/listings/${listing.id}/draft`)).body.data;
+  assert.equal(state.returnedVersion.listingId, v2.id);
+  const again = await call(seller.token, 'POST', `/listings/${listing.id}/draft`, { fromListingId: v2.id });
+  assert.equal(again.status, 201);
+  const pages = again.body.data.draft.pages.sort((a, b) => a.pageOrder - b.pageOrder);
+  assert.match(pages[0].contentText, /bản cần sửa/, 'chep tu ban bi tra ve');
 });
 
 // ---------------------------------------------------------------------------

@@ -22,27 +22,14 @@ export const DUPLICATE_REFUND_REASON = 'Tự động: mua trùng — phụ huynh
 export const UNAVAILABLE_REFUND_REASON = 'Tự động: truyện bị tạm gỡ / gỡ khỏi chợ trong lúc thanh toán — chưa giao truyện, cần hoàn tiền.';
 
 /**
- * Phien ban hien tai cua listing (di theo previous_listing_id ve phia moi nhat: phien ban moi duoc duyet
- * trong luc khach dang thanh toan don cua ban cu). Giong publishing.currentVersion, viet lai de tranh vong import.
- */
-async function latestVersion(tx, listing) {
-  let current = listing;
-  for (let i = 0; i < 20; i += 1) {
-    const next = await tx.listing.findFirst({ where: { previousListingId: current.id, status: { in: ['published', 'suspended'] } } });
-    if (!next) break;
-    current = next;
-  }
-  return current;
-}
-
-/**
  * Giao mot item truyen: quyen doc (entitlement) + bo dem; truyen co gia -> doanh thu nguoi ban
  * (seller_amount_vnd da chot trong don) giu `holdDays` ngay.
  * Da co quyen (mua trung, vd. hai don cho cung duoc tra) -> khong giao lai, khong cong bo dem / doanh
  * thu; don co tien thi tu mo yeu cau hoan tien de Admin tra lai (y tuong tu origin/main).
  */
 async function deliverListing(tx, { buyerId, item, now }) {
-  const listing = await latestVersion(tx, await tx.listing.findUniqueOrThrow({ where: { id: item.listingId } }));
+  // Moi phien ban la mot san pham rieng (ban song song): giao dung ban da mua, khong doi sang phien ban moi hon.
+  const listing = await tx.listing.findUniqueOrThrow({ where: { id: item.listingId } });
   const paid = item.unitPriceVnd > 0n;
   const autoRefund = (reason) =>
     paid && tx.refundRequest.upsert({ where: { orderItemId: item.id }, create: { orderItemId: item.id, requesterId: buyerId, reason, createdAt: now }, update: {} });

@@ -41,10 +41,17 @@ const createListing = z.object({
   }),
 });
 
-// Phien ban moi cua truyen dang ban: nhu dang ban, storyId tuy chon (mac dinh truyen rieng goc).
+// Nop ban nhap thanh phien ban moi cua truyen dang ban (publishing.drafts.service.js).
 const createVersion = z.object({
   params: z.object({ listingId: uuid('listingId') }),
-  body: createListing.shape.body.extend({ storyId: uuid('storyId').optional() }),
+  // Noi dung lay tu ban nhap (POST /listings/:listingId/draft); ten truyen giu nguyen nen tuy chon.
+  body: createListing.shape.body.omit({ storyId: true }).extend({ title: z.string().trim().max(200).optional() }),
+});
+
+const listingOnly = z.object({ params: z.object({ listingId: uuid('listingId') }) });
+const createDraft = z.object({
+  params: z.object({ listingId: uuid('listingId') }),
+  body: z.object({ fromListingId: uuid('fromListingId').optional() }).default({}),
 });
 
 const review = z.object({ params: z.object({ reviewId: uuid('reviewId') }) });
@@ -63,4 +70,4 @@ const decide = z.object({
     .strict(),
 });
 
-export default { applySeller, updateSeller, sellerDecision, sellerList, createListing, createVersion, review, viewPage, decide };
+export default { applySeller, updateSeller, sellerDecision, sellerList, createListing, createVersion, listingOnly, createDraft, review, viewPage, decide };

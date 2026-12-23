@@ -36,6 +36,11 @@ export async function loadStoryForWrite(user, storyId, db = prisma) {
   if (story.status === 'generating') {
     throw ApiError.conflict('Truyện đang được AI viết, vui lòng đợi xong rồi chỉnh sửa.');
   }
+  // Ban published da gan listing (dang ban / da nop duyet) la noi dung nguoi mua dang doc -> khong sua truc tiep.
+  // Chi ban nhap phien ban (published, chua gan listing) moi sua duoc (publishing.drafts.service.js).
+  if (story.kind === 'published' && (await db.listing.findUnique({ where: { publishedStoryId: story.id }, select: { id: true } }))) {
+    throw ApiError.conflict('Bản đã đăng bán không sửa trực tiếp được — hãy cập nhật phiên bản ở trang Bán truyện.');
+  }
   return story;
 }
 

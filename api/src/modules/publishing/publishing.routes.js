@@ -13,6 +13,10 @@ export const listingsRouter = Router();
 listingsRouter.get('/mine', auth, authorize('parent'), c.getMyListings);
 listingsRouter.post('/', auth, authorize('parent'), requireVerifiedEmail, validate(v.createListing), c.createListing);
 listingsRouter.post('/:listingId/versions', auth, authorize('parent'), requireVerifiedEmail, validate(v.createVersion), c.createListingVersion);
+// Ban nhap phien ban moi (soan rieng, khong dung truyen cua nha / ban dang ban).
+listingsRouter.get('/:listingId/draft', auth, authorize('parent'), validate(v.listingOnly), c.getVersionDraft);
+listingsRouter.post('/:listingId/draft', auth, authorize('parent'), validate(v.createDraft), c.createVersionDraft);
+listingsRouter.delete('/:listingId/draft', auth, authorize('parent'), validate(v.listingOnly), c.discardVersionDraft);
 
 // Gan TRUOC router /moderation cu (keywords / reports giu lai cho Phase 5); duong dan khong trung.
 export const moderationReviewRouter = Router();
