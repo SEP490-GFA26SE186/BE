@@ -236,6 +236,57 @@ async function approveAll(mod, listingId) {
   return call(mod.token, 'POST', `/moderation/submissions/${review.id}/decision`, { decision: 'approved' });
 }
 
+/** Ban dang ban bat giong doc, moi doan da doc xong (clip ready, key cua ban dang ban). */
+async function liveWithAudio(listingId) {
+  const narrationLib = await import('../../src/modules/stories/lib/narration.js');
+  const narrationStore = await import('../../src/modules/stories/stories.narration.store.js');
+  const live = await prisma.listing.findUnique({ where: { id: listingId } });
+  await prisma.story.update({ where: { id: live.publishedStoryId }, data: { useTts: true } });
+  const st = await prisma.story.findUniqueOrThrow({ where: { id: live.publishedStoryId }, include: narrationStore.NARRATION_STORY_INCLUDE });
+  const voice = await narrationStore.loadVoice(prisma, st.voice);
+  const segments = narrationLib.narrationSegments(st);
+  await prisma.narrationClip.createMany({
+    data: segments.map((seg, i) => ({
+      storyId: st.id, segment: seg.segment, fingerprint: narrationLib.fingerprintOf(seg.text, voice),
+      status: 'ready', audioKey: `stories/${st.id}/audio/live-${i}.mp3`, durationSeconds: 2,
+    })),
+  });
+  return segments.length;
+}
+
+test('phien ban co giong doc: ban nhap chep san audio; hoan tat chi doc trang sua; gui duyet khi clip dang cho khong loi trung', { skip }, async () => {
+  const { seller, listing } = await publishedListing(0);
+  const total = await liveWithAudio(listing.id);
+  const editor = (await import('../../src/modules/stories/stories.editor.service.js')).default;
+  const drafts = await import('../../src/modules/publishing/publishing.drafts.service.js');
+  const recorder = () => { const jobs = []; return { jobs, enqueue: async (b) => jobs.push(...b) }; };
+
+  // Tao ban nhap: audio cua ban dang ban duoc chep san
+  const d = await call(seller.token, 'POST', `/listings/${listing.id}/draft`, {});
+  assert.equal(d.status, 201, JSON.stringify(d.body));
+  const draft = d.body.data.draft;
+  const copied = await prisma.narrationClip.findMany({ where: { storyId: draft.id } });
+  assert.equal(copied.length, total);
+  assert.ok(copied.every((c) => c.status === 'ready'));
+
+  // Sua 1 trang, hoan tat: chi doan do phai doc lai
+  const first = [...draft.pages].sort((a, b) => a.pageOrder - b.pageOrder)[0];
+  assert.equal((await call(seller.token, 'PUT', `/stories/${draft.id}/pages/${first.id}`, { contentText: 'Trang 1 bản mới.' })).status, 200);
+  const q1 = recorder();
+  await editor.reviewStory(seller.user, draft.id, { enqueue: q1.enqueue });
+  assert.equal(q1.jobs.length, 1);
+
+  // Tinh huong prod: moi doan cua ban nhap dang cho doc (vd ban nhap tao truoc khi co chep san) -> gui duyet
+  await prisma.narrationClip.updateMany({ where: { storyId: draft.id }, data: { status: 'queued' } });
+  const q2 = recorder();
+  const { listing: v2 } = await drafts.createListingVersion(seller.user, listing.id, { priceVnd: 0, aliases: [] }, { enqueue: q2.enqueue });
+  assert.equal(v2.narration.ready, total - 1, 'doan khong sua dung lai audio cua ban dang ban');
+  assert.equal(v2.narration.pending, 1, 'trang da sua van dang cho doc');
+  assert.equal(q2.jobs.length, 0, 'job cua trang sua da xep tu luc hoan tat, khong day trung');
+  const clips = await prisma.narrationClip.findMany({ where: { storyId: draft.id, status: 'ready' } });
+  assert.ok(clips.every((c) => c.round >= 2 && c.audioKey.includes('/audio/live-')), 'ghi de clip cu, tang round');
+});
+
 test('phien ban moi: soan tren ban nhap rieng; duyet -> ban song song, nguoi da mua giu ban cu, mua rieng ban moi', { skip }, async () => {
   const { seller, listing } = await publishedListing(0);
   const buyer = await withPlan('FREE');
