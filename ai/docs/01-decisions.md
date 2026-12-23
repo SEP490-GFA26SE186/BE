@@ -49,6 +49,11 @@
   ~3/4 giới hạn, tuyệt đối không quá giới hạn" cho question / option / hint / feedback (tính trong
   `core/prompt.py`, không thêm khoá). Lý do: khi prompt nói "tối đa N", model viết sát N rồi lố 1–2 tiếng
   -> `CHECKPOINT_TEXT_TOO_LONG`, có truyện hỏng cả 2 lần. Lỗi độ dài được log kèm trường + số tiếng.
+- **Chỉ dẫn mạch nối giữa các trang** (2026-12-23, người dùng chốt, prompt `story.v3.2`): mục "Mạch nối giữa
+  các trang" trong Quy tắc cấu trúc — mạch mở đầu / sự việc / giải quyết / kết, câu đầu trang nối cuối trang
+  trước, giữ thời gian / địa điểm / người có mặt (chỉ đổi ở trang đầu cảnh mới, nói rõ trong lời kể), gọi đồ vật
+  nhất quán, vấn đề đầu truyện được giải quyết ở cuối, trang sau điểm dừng không nhắc câu hỏi. Chỉ là chỉ dẫn
+  prompt, validator không kiểm. **Chưa đo bằng lời gọi thật** (`scripts/try_story.py`).
 - Con số do backend gửi trong request; service không viết cứng.
 
 **Nhân vật và tên thật**
