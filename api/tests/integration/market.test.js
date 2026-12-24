@@ -90,7 +90,7 @@ test('cho: chi truyen published; truyen mien phi -> nhan ngay -> len gia sach ->
   assert.equal(card.owned, false);
   assert.equal(card.priceVnd, 0);
   assert.equal(card.priceTier, undefined);
-  const ids = async (qs) => (await call(buyer.token, 'GET', `/market/listings?search=Bé đi chơi&limit=50&${qs}`)).body.data.items.map((i) => i.id);
+  const ids = async (qs) => (await call(buyer.token, 'GET', `/market/listings?search=Bé đi chơi&sort=newest&limit=50&${qs}`)).body.data.items.map((i) => i.id);
   assert.ok((await ids('priceMax=0')).includes(listing.id), 'priceMax=0 -> chi truyen mien phi');
   assert.ok(!(await ids('priceMin=1000')).includes(listing.id));
   assert.equal((await call(buyer.token, 'GET', '/market/listings?priceMin=20000&priceMax=10000')).status, 400);
@@ -424,3 +424,24 @@ test('ban chay: xep theo luot mua (tra tien + mien phi), roi diem danh gia, roi 
   const page2 = await call(buyer.token, 'GET', `/market/listings?search=${encodeURIComponent(tag)}&limit=2&page=2`);
   assert.deepEqual(page2.body.data.items.map((i) => i.id), [rated.id, unrated.id], 'mac dinh best_selling, phan trang sau khi xep');
   }));
+
+test('cho: truyen Ke chuyen nha minh (khong chuyen mau) loc nang luc theo ky nang chinh, the tra entry + primarySkill + competency', { skip }, async () => {
+  const { listing } = await publishedListing(0);
+  const buyer = await withPlan('FREE');
+  const live = await prisma.listing.findUnique({ where: { id: listing.id } });
+  const sub = await prisma.eqSubSkill.findFirstOrThrow({ where: { isActive: true }, include: { skill: { select: { caselCode: true } } } });
+  const other = await prisma.eqSkill.findFirstOrThrow({ where: { caselCode: { not: sub.skill.caselCode } } });
+  await prisma.story.update({ where: { id: live.publishedStoryId }, data: { entry: 'family', topicId: null } });
+  await prisma.storySubSkill.create({ data: { storyId: live.publishedStoryId, subSkillId: sub.id, source: 'moment', position: 1 } });
+
+  const ids = async (qs) =>
+    (await call(buyer.token, 'GET', `/market/listings?search=Bé đi chơi&sort=newest&limit=50&${qs}`)).body.data.items;
+  const hit = (await ids(`competency=${sub.skill.caselCode}`)).find((i) => i.id === listing.id);
+  assert.ok(hit, 'loc nang luc phai thay truyen ke chuyen nha minh');
+  assert.equal(hit.entry, 'family');
+  assert.equal(hit.topic, null);
+  assert.deepEqual(hit.primarySkill, { name: sub.nameVi, competency: sub.skill.caselCode });
+  assert.equal(hit.competency, sub.skill.caselCode);
+  assert.ok(!(await ids(`competency=${other.caselCode}`)).some((i) => i.id === listing.id), 'nang luc khac -> khong hien');
+  assert.ok((await ids('')).some((i) => i.id === listing.id), 'khong loc -> van hien');
+});

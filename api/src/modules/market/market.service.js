@@ -20,9 +20,17 @@ const SORTS = {
 const LISTING_INCLUDE = {
   seller: { select: { userId: true, displayName: true, ratingAvg: true, totalSales: true } },
   publishedStory: {
-    select: { id: true, length: true, useTts: true, ...COVER_SELECT, topic: { select: { title: true, ageMin: true, ageMax: true, skill: { select: { caselCode: true } } } }, _count: { select: { pages: true, checkpoints: true } } },
+    select: {
+      id: true, entry: true, length: true, useTts: true, ...COVER_SELECT,
+      topic: { select: { title: true, ageMin: true, ageMax: true, skill: { select: { caselCode: true } } } },
+      // Ke chuyen nha minh: khong co topic, ky nang chinh o story_sub_skills (position 1)
+      subSkills: { where: { position: 1 }, select: { subSkill: { select: { nameVi: true, skill: { select: { caselCode: true } } } } } },
+      _count: { select: { pages: true, checkpoints: true } },
+    },
   },
 };
+
+const primarySkillOf = (story) => story.subSkills?.[0]?.subSkill ?? null;
 
 const formatCard = (l, owned = false) => ({
   id: l.id,
@@ -37,6 +45,13 @@ const formatCard = (l, owned = false) => ({
         ageMax: l.publishedStory.topic.ageMax,
       }
     : null,
+  entry: l.publishedStory.entry,
+  // Ky nang chinh cua truyen Ke chuyen nha minh (null voi chuyen mau / tu viet)
+  primarySkill: primarySkillOf(l.publishedStory)
+    ? { name: primarySkillOf(l.publishedStory).nameVi, competency: primarySkillOf(l.publishedStory).skill.caselCode }
+    : null,
+  // Nang luc CASEL (badge + loc), cung quy tac voi tu sach
+  competency: l.publishedStory.topic?.skill.caselCode ?? primarySkillOf(l.publishedStory)?.skill.caselCode ?? null,
   // Anh bia: listings.cover_image_key (chot luc dang ban), khong co thi theo bia cua ban dang ban.
   cover: formatCover(l.publishedStory, { imageKey: l.coverImageKey }),
   totalPages: l.publishedStory._count.pages,
@@ -88,10 +103,19 @@ export async function listListings(user, { search, competency = 'all', age = 'al
     }),
     publishedStory: {
       ...(narration !== 'all' && { useTts: narration === 'with' }),
-      topic: {
-        ...(competency !== 'all' && { skill: { caselCode: competency } }),
-        ...(age !== 'all' && { ageMin: { lte: Number(age) }, ageMax: { gte: Number(age) } }),
-      },
+      AND: [
+        // Nang luc: theo chuyen mau, hoac (khong co chuyen mau) theo ky nang chinh — cung quy tac voi tu sach
+        ...(competency !== 'all'
+          ? [{
+              OR: [
+                { topic: { skill: { caselCode: competency } } },
+                { topicId: null, subSkills: { some: { position: 1, subSkill: { skill: { caselCode: competency } } } } },
+              ],
+            }]
+          : []),
+        // Do tuoi chi co o chuyen mau
+        ...(age !== 'all' ? [{ topic: { ageMin: { lte: Number(age) }, ageMax: { gte: Number(age) } } }] : []),
+      ],
     },
     ...(keyword && {
       OR: [
