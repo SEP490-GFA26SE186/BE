@@ -20,6 +20,9 @@ import { isVoiceCode, resolveVoice } from './lib/voices.js';
 import { blockedErrors, keywordIssues, storyTextTargets } from './lib/keywords.js';
 import { hasReadyImage } from './lib/cover.js';
 import { PUBLICATION_INCLUDE, PUBLICATION_STATES, publicationOf, publicationWhere } from './lib/publication.js';
+import { recordAiViolation } from '../monitoring/aiViolations.store.js';
+import { aiViolationError } from '../monitoring/lib/aiViolations.js';
+import { AI_JOB } from '../../queues/ai.jobs.js';
 
 export { formatStoryDetail };
 
@@ -151,9 +154,26 @@ export async function assertTextsAllowed(db, targets) {
   if (errors.length) throw new ApiError(StatusCodes.UNPROCESSABLE_ENTITY, 'Có từ không phù hợp cho bé. Hãy diễn đạt khác.', errors);
 }
 
-/** Kiem som loi ke / ten truyen, cung luat voi createStory. Chua gui AI nen khong ghi vi pham. */
-const checkText = ({ situation, title }) =>
-  assertTextsAllowed(prisma, [{ path: 'situation', text: situation }, { path: 'title', text: title }]);
+/**
+ * Kiem som loi ke / ten truyen, cung luat voi createStory. Loi ke (se gui AI phan tich) chua tu `block` -> ghi mot
+ * vi pham nhu /stories/analyze: Web kiem o buoc Ke chuyen nen phu huynh khong toi duoc analyze, khong ghi thi spam
+ * khong bao gio len Canh bao AI. Ten truyen khong gui AI -> chi 422, khong tinh vi pham.
+ */
+const checkText = async (user, { situation, title }, { now = new Date() } = {}) => {
+  const targets = [{ path: 'situation', text: situation }, { path: 'title', text: title }].filter((t) => t.text?.trim());
+  if (!targets.length) return;
+  const keywords = await loadActiveKeywords(prisma);
+  const issues = keywordIssues(targets, keywords);
+  const errors = blockedErrors(issues);
+  if (!errors.length) return;
+  const hit = issues.find((i) => i.severity === 'block' && i.path === 'situation');
+  if (!hit) throw new ApiError(StatusCodes.UNPROCESSABLE_ENTITY, 'Có từ không phù hợp cho bé. Hãy diễn đạt khác.', errors);
+  const violation = await prisma.$transaction(
+    (tx) => recordAiViolation(tx, { userId: user.id, source: 'keyword', requestType: AI_JOB.STORY_ANALYSIS, keyword: hit.keyword }, { now }),
+    { timeout: 20000 },
+  );
+  throw aiViolationError(StatusCodes.UNPROCESSABLE_ENTITY, 'Lời kể có từ không phù hợp cho bé. Hãy kể lại theo cách khác.', violation, errors);
+};
 
 export const getDetail = async (db, storyId) => {
   const [story, voiceConfig, keywords] = await Promise.all([

@@ -90,7 +90,7 @@ test('cho: chi truyen published; truyen mien phi -> nhan ngay -> len gia sach ->
   assert.equal(card.owned, false);
   assert.equal(card.priceVnd, 0);
   assert.equal(card.priceTier, undefined);
-  const ids = async (qs) => (await call(buyer.token, 'GET', `/market/listings?search=Bé đi chơi&limit=50&${qs}`)).body.data.items.map((i) => i.id);
+  const ids = async (qs) => (await call(buyer.token, 'GET', `/market/listings?search=Bé đi chơi&sort=newest&limit=50&${qs}`)).body.data.items.map((i) => i.id);
   assert.ok((await ids('priceMax=0')).includes(listing.id), 'priceMax=0 -> chi truyen mien phi');
   assert.ok(!(await ids('priceMin=1000')).includes(listing.id));
   assert.equal((await call(buyer.token, 'GET', '/market/listings?priceMin=20000&priceMax=10000')).status, 400);

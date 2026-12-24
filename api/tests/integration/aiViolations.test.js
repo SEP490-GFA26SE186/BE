@@ -90,18 +90,42 @@ test('qua HTTP: 422 kem details.aiViolation cho Web', { skip }, async () => {
   assert.deepEqual(res.body.details.aiViolation, { count: 1, limit: 5, remaining: 4, windowHours: 24, blockDays: 1, blockedUntil: null });
 });
 
-test('POST /stories/check-text: tu khoa chan -> 422 kem path, khong ghi vi pham; chu sach -> 200; thieu truong -> 400', { skip }, async () => {
+test('POST /stories/check-text: loi ke chua tu chan -> 422 + ghi vi pham; ten truyen -> 422 khong ghi; chu sach -> 200; thieu truong -> 400', { skip }, async () => {
   const p = await parent();
   const check = (body) => api.request('POST', '/stories/check-text', { token: p.token, body });
-  for (const path of ['situation', 'title']) {
-    const res = await check({ [path]: `Bin thấy ${keyword} ở nhà` });
-    assert.equal(res.status, 422, JSON.stringify(res.body));
-    assert.equal(res.body.errors[0].path, path);
-    assert.ok(res.body.errors[0].message.includes(keyword));
-  }
-  assert.equal((await violationsOf(p.user.id)).length, 0);
+
+  const title = await check({ title: `Bin thấy ${keyword} ở nhà` });
+  assert.equal(title.status, 422, JSON.stringify(title.body));
+  assert.equal(title.body.errors[0].path, 'title');
+  assert.ok(title.body.errors[0].message.includes(keyword));
+  assert.equal((await violationsOf(p.user.id)).length, 0, 'ten truyen khong gui AI -> khong tinh vi pham');
+
+  const situation = await check({ situation: `Bin thấy ${keyword} ở nhà` });
+  assert.equal(situation.status, 422, JSON.stringify(situation.body));
+  assert.equal(situation.body.errors[0].path, 'situation');
+  assert.ok(situation.body.errors[0].message.includes(keyword));
+  assert.equal(situation.body.details.aiViolation.count, 1);
+  assert.match(situation.body.message, /lần thứ 1\//);
+  const v = await violationsOf(p.user.id);
+  assert.deepEqual(v.map((x) => [x.source, x.keyword, x.requestType]), [['keyword', keyword, 'story_analysis']]);
+
   assert.equal((await check({ situation: 'Bin xếp lego với mẹ.', title: 'Tháp lego' })).status, 200);
+  assert.equal((await violationsOf(p.user.id)).length, 1);
   assert.equal((await check({})).status, 400);
+});
+
+test('spam loi ke chua tu chan o buoc Ke chuyen (check-text) -> len Canh bao AI; lan 5 tu khoa AI', { skip }, async () => {
+  const p = await parent();
+  const check = () => api.request('POST', '/stories/check-text', { token: p.token, body: { situation: p.body.situation } });
+  await check();
+  await check();
+  const { flags } = await listAiFlags({ days: 7, min: 2 });
+  const flag = flags.find((f) => f.userId === p.user.id);
+  assert.ok(flag, 'phu huynh phai hien tren Canh bao AI');
+  assert.equal(flag.violations, 2);
+  for (let i = 0; i < 3; i += 1) await check();
+  const user = await prisma.user.findUnique({ where: { id: p.user.id }, select: { aiBlockedUntil: true } });
+  assert.ok(user.aiBlockedUntil > new Date(), 'du 5 lan -> tu khoa AI');
 });
 
 test('vi pham ngoai 24 gio khong tinh; Specialist mo khoa som -> dem lai tu dau', { skip }, async () => {

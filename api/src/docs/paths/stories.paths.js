@@ -129,7 +129,7 @@ const storiesPaths = {
       summary: '[Parent] Kiểm từ khoá chặn trong lời kể / tên truyện',
       description:
         '**Quyền truy cập:** phụ huynh. Gọi trước khi sang bước sau của màn tạo truyện. Không gọi AI, không trừ credit, ' +
-        '**không tính là vi phạm** (vi phạm chỉ tính ở `POST /stories/analyze`). Chỉ từ khoá mức `block` bị chặn; `warn` cho qua. ' +
+        '**Lời kể (`situation`) chứa từ khoá chặn tính là một vi phạm AI** như `POST /stories/analyze` (422 kèm `details.aiViolation`, message nói lần thứ mấy; đủ ngưỡng thì tự khoá AI). Tên truyện (`title`) chỉ 422, không tính vi phạm. Chỉ từ khoá mức `block` bị chặn; `warn` cho qua. ' +
         'Cần gửi ít nhất một trong hai trường.',
       security: bearer,
       requestBody: {
@@ -151,7 +151,7 @@ const storiesPaths = {
         400: err('Dữ liệu không hợp lệ'),
         401: err('Chưa đăng nhập'),
         403: err('Không phải phụ huynh'),
-        422: err('Có từ khoá chặn; `errors[]` gồm `path` (`situation` / `title`) và message nêu từ bị chặn'),
+        422: err('Có từ khoá chặn; `errors[]` gồm `path` (`situation` / `title`) và message nêu từ bị chặn. Lời kể bị chặn: kèm `details.aiViolation` { count, limit, remaining, windowHours, blockDays, blockedUntil }'),
       },
     },
   },

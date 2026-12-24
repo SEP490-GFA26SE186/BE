@@ -14,7 +14,7 @@ const createStory = catchAsync(async (req, res) => {
 });
 
 const checkText = catchAsync(async (req, res) => {
-  await storiesService.checkText(req.body);
+  await storiesService.checkText(req.user, req.body);
   return ApiResponse.success(res, { data: { ok: true } });
 });
 
