@@ -1,5 +1,15 @@
 import { z } from 'zod';
 import { VOICE_CODES } from '../stories/lib/voices.js';
+import { birthDateError } from './lib/childFormat.js';
+
+// Ngay sinh: dung dinh dang va be trong do tuoi CHILD_AGE_MIN..CHILD_AGE_MAX (5-12, theo hom nay gio VN).
+const birthDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Birth date must be formatted as YYYY-MM-DD')
+  .superRefine((value, ctx) => {
+    const message = birthDateError(value);
+    if (message) ctx.addIssue({ code: 'custom', message });
+  });
 
 // Giong goi y khi tao truyen cho be (ma trong stories/lib/voices.js).
 const preferredVoice = z.enum(VOICE_CODES, { error: 'Giọng đọc không hợp lệ' });
@@ -11,10 +21,7 @@ const createChild = z.object({
       .trim()
       .min(1, 'Child name cannot be empty')
       .max(100, 'Child name must not exceed 100 characters'),
-    birthDate: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/, 'Birth date must be formatted as YYYY-MM-DD')
-      .optional(),
+    birthDate: birthDate.optional(),
     preferredVoice: preferredVoice.optional(),
     appearance: z
       .string()
@@ -40,10 +47,7 @@ const updateChild = z.object({
       .min(1, 'Child name cannot be empty')
       .max(100, 'Child name must not exceed 100 characters')
       .optional(),
-    birthDate: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/, 'Birth date must be formatted as YYYY-MM-DD')
-      .optional(),
+    birthDate: birthDate.optional(),
     preferredVoice: preferredVoice.nullable().optional(),
     appearance: z
       .string()

@@ -66,3 +66,15 @@ test('summarizeReading: cong thoi gian cac luot doc, luot bo do toi da 60 phut, 
     completedCount: 1,
   });
 });
+
+test('birthDateError: be 5-12 tuoi tinh theo hom nay; sai ngay / tuong lai / ngoai do tuoi -> loi', async () => {
+  const { birthDateError } = await import('../../src/modules/children/lib/childFormat.js');
+  const today = '2026-12-24';
+  assert.equal(birthDateError('2021-12-24', today), null, 'vua tron 5 tuoi');
+  assert.equal(birthDateError('2013-12-25', today), null, 'mai moi tron 13 -> van 12 tuoi');
+  assert.equal(birthDateError('2020-05-01', today), null);
+  assert.match(birthDateError('2021-12-25', today), /từ 5 đến 12 tuổi/, 'mai moi tron 5');
+  assert.match(birthDateError('2013-12-24', today), /từ 5 đến 12 tuổi/, 'hom nay tron 13');
+  assert.match(birthDateError('2026-12-25', today), /sau hôm nay/);
+  assert.match(birthDateError('2020-02-30', today), /không hợp lệ/);
+});

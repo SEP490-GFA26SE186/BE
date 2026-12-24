@@ -10,6 +10,23 @@ const VN_TZ = 'Asia/Ho_Chi_Minh';
 /** 'YYYY-MM-DD' theo gio Viet Nam — khop cot sinh usage_date = (started_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date. */
 export const vnDate = (date = new Date()) => date.toLocaleDateString('en-CA', { timeZone: VN_TZ });
 
+/** Do tuoi ho so be (2026-12-24: 5-12; noi dung truyen van huong 5-8). Ngoai khoang -> 400. */
+export const CHILD_AGE_MIN = 5;
+export const CHILD_AGE_MAX = 12;
+
+/**
+ * Kiem ngay sinh "YYYY-MM-DD" theo ngay hom nay gio VN. Tra ve cau loi (tieng Viet) hoac null.
+ * Ngay khong co that (vd 2020-02-30), sau hom nay, hoac tuoi ngoai CHILD_AGE_MIN..CHILD_AGE_MAX -> loi.
+ */
+export function birthDateError(iso, today = vnDate()) {
+  const d = new Date(`${iso}T00:00:00Z`);
+  if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== iso) return 'Ngày sinh không hợp lệ.';
+  if (iso > today) return 'Ngày sinh không được sau hôm nay.';
+  const age = ageOf(d, new Date(`${today}T00:00:00Z`));
+  if (age < CHILD_AGE_MIN || age > CHILD_AGE_MAX) return `StoryWeaver dành cho bé từ ${CHILD_AGE_MIN} đến ${CHILD_AGE_MAX} tuổi.`;
+  return null;
+}
+
 export function ageOf(birthDate, now = new Date()) {
   if (!birthDate) return null;
   const birth = new Date(birthDate);

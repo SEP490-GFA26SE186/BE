@@ -840,7 +840,7 @@ Mỗi API endpoint đều được chú thích rõ vai trò và điều kiện t
                 required: ['name'],
                 properties: {
                   name: { type: 'string', example: 'Bé Bo', description: 'Tên hoặc biệt danh của bé' },
-                  birthDate: { type: 'string', format: 'date', example: '2019-05-10', description: 'Ngày sinh (YYYY-MM-DD)' },
+                  birthDate: { type: 'string', format: 'date', example: '2019-05-10', description: 'Ngày sinh (YYYY-MM-DD). Bé phải từ 5 đến 12 tuổi tính theo hôm nay (giờ VN); ngày sau hôm nay / không có thật / ngoài độ tuổi → 400.' },
                   dailyScreenTimeMinutes: { type: 'integer', example: 30, description: 'Thời gian màn hình tối đa trong ngày (phút)' },
                   preferredVoice: { type: 'string', enum: ['northern_female', 'northern_male', 'central_female', 'central_male', 'southern_female', 'southern_male'], example: 'northern_female', description: 'Giọng gợi ý khi tạo truyện cho bé (truyện có bé là nhân vật chính)' },
                 },
@@ -942,7 +942,7 @@ Mỗi API endpoint đều được chú thích rõ vai trò và điều kiện t
                 type: 'object',
                 properties: {
                   name: { type: 'string', example: 'Bé Bo Đẹp Trai' },
-                  birthDate: { type: 'string', format: 'date', example: '2019-05-10' },
+                  birthDate: { type: 'string', format: 'date', example: '2019-05-10', description: 'Bé phải từ 5 đến 12 tuổi (giờ VN); ngoài khoảng → 400.' },
                   dailyScreenTimeMinutes: { type: 'integer', example: 45 },
                   preferredVoice: { type: 'string', enum: ['northern_female', 'northern_male', 'central_female', 'central_male', 'southern_female', 'southern_male'], nullable: true, example: 'southern_female' },
                 },
