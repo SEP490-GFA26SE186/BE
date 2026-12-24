@@ -1482,7 +1482,7 @@ Mỗi API endpoint đều được chú thích rõ vai trò và điều kiện t
       get: {
         tags: ['Bookshelf'],
         summary: '[Parent | Kid Session] Lấy danh sách truyện trong tủ sách của bé',
-        description: '**Quyền truy cập:** `parent`, `admin`, hoặc phiên đọc `kid_session`.\nLấy toàn bộ truyện trong tủ sách của bé kèm tiến độ đọc mới nhất (phần trăm hoàn thành, trang đang đọc dở).\nTruyện mua từ Chợ có `market: { listingId, reported }` (reported = phụ huynh đã báo cáo); truyện riêng `market: null`.',
+        description: '**Quyền truy cập:** `parent`, `admin`, hoặc phiên đọc `kid_session`.\nLấy toàn bộ truyện trong tủ sách của bé kèm tiến độ đọc mới nhất (phần trăm hoàn thành, trang đang đọc dở).\nTruyện mua từ Chợ có `market: { listingId, reported }` (reported = phụ huynh đã báo cáo); truyện riêng `market: null`.\nMỗi truyện có `entry` (topic | family | handwritten), `topic` { title, competency } | null, `primarySkill` { name, competency } | null (kỹ năng chính của truyện Kể chuyện nhà mình) và `competency` (năng lực CASEL: theo chuyện mẫu, hoặc theo kỹ năng chính; null với truyện tự viết). Lọc `competency` dùng trường này.',
         security: [{ BearerAuth: [] }],
         parameters: [
           {

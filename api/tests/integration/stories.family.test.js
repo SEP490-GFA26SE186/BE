@@ -232,3 +232,24 @@ test('POST /stories topic: gui situation -> 400; khong gui entry -> topic', { sk
   const custom = await api.request('POST', '/stories', { token: f.token, body: { length: 'custom', title: 'Tự viết', characters: f.characters } });
   assert.equal(custom.body.data.story.entry, 'handwritten');
 });
+
+test('tu sach: truyen Ke chuyen nha minh tra entry + ky nang chinh + nang luc; loc nang luc thay truyen', { skip }, async () => {
+  const f = await family();
+  const { data } = await analyze(f, momentAB);
+  const res = await createFamilyStory(f, data.analysisToken);
+  assert.equal(res.status, 201, JSON.stringify(res.body));
+  const story = res.body.data.story;
+  await prisma.bookshelfItem.create({ data: { childId: f.bin.childId, storyId: story.id } });
+  const main = await prisma.eqSubSkill.findUniqueOrThrow({ where: { id: subA.id }, include: { skill: { select: { caselCode: true } } } });
+
+  const shelf = await api.request('GET', `/bookshelf?childId=${f.bin.childId}&limit=50`, { token: f.token });
+  assert.equal(shelf.status, 200, JSON.stringify(shelf.body));
+  const item = shelf.body.data.find((i) => i.storyId === story.id);
+  assert.equal(item.entry, 'family');
+  assert.equal(item.topic, null);
+  assert.deepEqual(item.primarySkill, { name: main.nameVi, competency: main.skill.caselCode });
+  assert.equal(item.competency, main.skill.caselCode);
+
+  const filtered = await api.request('GET', `/bookshelf?childId=${f.bin.childId}&competency=${main.skill.caselCode}&limit=50`, { token: f.token });
+  assert.ok(filtered.body.data.some((i) => i.storyId === story.id), 'loc nang luc phai thay truyen ke chuyen nha minh');
+});

@@ -54,11 +54,17 @@ const getBookshelf = async (user, query) => {
           id: true,
           title: true,
           kind: true,
+          entry: true,
           length: true,
           useAiImage: true,
           useTts: true,
           ...COVER_SELECT,
           topic: { select: { title: true, skill: { select: { caselCode: true } } } },
+          // Ke chuyen nha minh: khong co topic, ky nang nam o story_sub_skills (position 1 = chinh)
+          subSkills: {
+            where: { position: 1 },
+            select: { subSkill: { select: { nameVi: true, skill: { select: { caselCode: true } } } } },
+          },
           _count: { select: { pages: true } },
           listing: { select: { id: true } }, // ban published: truyen mua tu Cho
         },
@@ -85,6 +91,7 @@ const getBookshelf = async (user, query) => {
 
   const items = rows.map(({ addedAt, story }) => {
     const session = latest.get(story.id);
+    const primary = story.subSkills[0]?.subSkill;
     const totalPages = story._count.pages;
     return {
       storyId: story.id,
@@ -96,6 +103,11 @@ const getBookshelf = async (user, query) => {
       useAiImage: story.useAiImage,
       // topic_id tuy chon voi truyen tu viet (custom)
       topic: story.topic ? { title: story.topic.title, competency: story.topic.skill.caselCode } : null,
+      entry: story.entry,
+      // Ky nang chinh cua truyen Ke chuyen nha minh (null voi chuyen mau / tu viet)
+      primarySkill: primary ? { name: primary.nameVi, competency: primary.skill.caselCode } : null,
+      // Nang luc CASEL de hien badge + loc: chuyen mau -> theo topic, ke chuyen nha minh -> theo ky nang chinh
+      competency: story.topic?.skill.caselCode ?? primary?.skill.caselCode ?? null,
       cover: formatCover(story),
       // Truyen mua tu Cho: listing dang giu (sau phien ban moi gia sach tro toi ban moi nhat); null = truyen rieng
       market: story.listing ? { listingId: story.listing.id, reported: reported.has(story.listing.id) } : null,

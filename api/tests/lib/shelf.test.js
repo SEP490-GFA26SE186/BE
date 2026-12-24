@@ -59,3 +59,16 @@ test('buildShelf: phan trang, trang trong van co totalPages >= 1', () => {
   const empty = buildShelf([], { page: 1, limit: 10 });
   assert.deepEqual(empty.pagination, { page: 1, limit: 10, total: 0, totalPages: 1 });
 });
+
+test('buildShelf: loc nang luc tinh ca truyen Ke chuyen nha minh (khong co topic, nang luc theo ky nang chinh)', () => {
+  const family = {
+    ...item('f', 'Bin và bạn hàng xóm', null, 6),
+    topic: null,
+    entry: 'family',
+    primarySkill: { name: 'Nhận biết cảm xúc', competency: 'self_awareness' },
+    competency: 'self_awareness',
+  };
+  const custom = { ...item('c', 'Truyện tự viết', null, 6), topic: null, entry: 'handwritten', competency: null };
+  const out = buildShelf([family, custom, item('t', 'Chuyện mẫu', 'self_awareness', 6)], { competency: 'self_awareness', page: 1, limit: 10 });
+  assert.deepEqual(out.items.map((i) => i.storyId), ['f', 't']);
+});

@@ -20,7 +20,7 @@ const byLastActivityDesc = (a, b) =>
   new Date(b.readingProgress.lastActivityAt) - new Date(a.readingProgress.lastActivityAt);
 
 /**
- * items: da dinh dang { storyId, title, topic{title, competency}, readingProgress, ... }, thu tu them vao gia.
+ * items: da dinh dang { storyId, title, topic{title, competency}, competency, readingProgress, ... }, thu tu them vao gia.
  * Dem `counts` sau khi loc tu khoa + nang luc (truoc khi loc trang thai), giong tab tren Web.
  */
 export function buildShelf(items, { search, status = 'all', competency = 'all', page = 1, limit = 10 } = {}) {
@@ -28,7 +28,7 @@ export function buildShelf(items, { search, status = 'all', competency = 'all', 
   const matched = items.filter(
     (i) =>
       (!keyword || fold(`${i.title} ${i.topic?.title ?? ''}`).includes(keyword)) &&
-      (competency === 'all' || i.topic?.competency === competency),
+      (competency === 'all' || (i.competency ?? i.topic?.competency) === competency),
   );
   const filtered = matched.filter((i) => status === 'all' || readingStatus(i) === status);
   const countOf = (s) => matched.filter((i) => readingStatus(i) === s).length;
