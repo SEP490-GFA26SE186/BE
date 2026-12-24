@@ -118,3 +118,20 @@ test('tong quan + thoi gian doc cua be chua doc gi -> 200, so phut 0', { skip },
   assert.equal(usage.status, 200, JSON.stringify(usage.body));
   assert.equal((await call(f, 'GET', `/${child.id}/usage?date=1-12-2026`)).status, 400);
 });
+
+test('tuoi be: ngoai 5-12 tuoi hoac ngay sinh tuong lai -> 400 (tao + sua); trong khoang -> 201', { skip }, async () => {
+  const f = await createParent();
+  const { vnDate } = await import('../../src/modules/children/lib/childFormat.js');
+  const [y, m, d] = vnDate().split('-').map(Number);
+  const yearsAgo = (n) => `${y - n}-${String(m).padStart(2, '0')}-${String(Math.min(d, 28)).padStart(2, '0')}`;
+  for (const birthDate of [yearsAgo(3), yearsAgo(14), `${y + 1}-01-01`]) {
+    const res = await call(f, 'POST', '', { name: 'Bin', birthDate });
+    assert.equal(res.status, 400, birthDate);
+  }
+  const ok = await call(f, 'POST', '', { name: 'Bin', birthDate: yearsAgo(6) });
+  assert.equal(ok.status, 201, JSON.stringify(ok.body));
+  const id = ok.body.data.child.id;
+  const bad = await call(f, 'PUT', `/${id}`, { birthDate: yearsAgo(4) });
+  assert.equal(bad.status, 400);
+  assert.ok(JSON.stringify(bad.body).includes('từ 5 đến 12 tuổi'), JSON.stringify(bad.body));
+});
